@@ -136,7 +136,7 @@ install -D -m 644 "$work/openclash-mihomo.Makefile" package/phx-apps/openclash-m
 bash "$port/install-sonic.sh" "$work"
 install -D -m 644 "$provenance" build_dir/phx-addon-sources.tsv
 
-# Match wrt_release's top-level Docker entry using the installed LuCI views.
+# Keep legacy cellular URLs in the PHX controller; move Docker to the top level.
 python3 - <<'PY'
 import json
 from pathlib import Path
@@ -144,7 +144,7 @@ from pathlib import Path
 mm_menu = Path("feeds/luci/protocols/luci-proto-modemmanager/"
                "root/usr/share/luci/menu.d/luci-proto-modemmanager.json")
 mm_routes = json.loads(mm_menu.read_text())
-if mm_routes["admin/status/modemmanager"].pop("title", None) is not None:
+if mm_routes.pop("admin/status/modemmanager", None) is not None:
     mm_menu.write_text(json.dumps(mm_routes, indent="\t", ensure_ascii=False) + "\n")
 
 package = Path("feeds/luci/applications/luci-app-dockerman")

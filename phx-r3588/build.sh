@@ -53,9 +53,16 @@ make -j"$jobs" || make -j1 V=s
 out=bin/targets/rockchip/armv8
 mkdir -p release
 cp "$out"/*phx_phx-r3588*{emmc.img.gz,sysupgrade.bin,.manifest} "$out"/*.buildinfo "$out/profiles.json" "$port/plugins.lock" build_dir/phx-addon-sources.tsv release/
-staging_dir/host/bin/fwtool -i release/metadata.json release/*sysupgrade.bin
+image=$(realpath release/*sysupgrade.bin)
+staging_dir/host/bin/fwtool -i release/metadata.json "$image"
 grep -F phx,phx-r3588 release/metadata.json
 grep -E '^luci-app-tingreader - ' release/*.manifest
 gzip -t release/*.img.gz
-PHX_IMAGE=$(realpath release/*sysupgrade.bin) go test -v "$port"/sysupgrade/*.go
+PHX_IMAGE=$image go test -v "$port"/sysupgrade/*.go
+# PHX-SYSTEM-v1 stores SquashFS after the 88-byte header and 64 MiB boot image.
+root_offset=$((88 + 64 * 1024 * 1024))
+unsquashfs -offset "$root_offset" -cat "$image" usr/share/luci/menu.d/luci-proto-modemmanager.json |
+    python3 -c 'import json, sys; sys.exit("Duplicate cellular menu: admin/status/modemmanager" if "admin/status/modemmanager" in json.load(sys.stdin) else 0)'
+unsquashfs -offset "$root_offset" -cat "$image" usr/lib/lua/luci/controller/modem.lua |
+    grep -F 'entry({"admin", "status", "modemmanager"}, alias("admin", "cellular", "overview"))'
 (cd release && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
