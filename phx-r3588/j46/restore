@@ -79,7 +79,22 @@ done
 stage=idle-before-audio
 wait_idle
 stage=codec
-modem "cd $s; chmod 700 pcm-audio-mount pcm-hal-control; if [ ! -d /sys/module/fm650_nau8822_bus ]; then insmod fm650_nau8822_bus.ko; fi; sh j46-codec-path.sh on; for n in 1 2 3 4 5 6; do if grep -q sprdphone /proc/asound/cards; then break; fi; sleep 1; done; grep -q sprdphone /proc/asound/cards; sh j46-adc-source.sh on"
+modem "cd $s; chmod 700 pcm-audio-mount pcm-hal-control; if [ ! -d /sys/module/fm650_nau8822_bus ]; then insmod fm650_nau8822_bus.ko; fi"
+# Card registration and mixer availability can lag behind the bus probe.
+for attempt in 1 2 3 4 5 6; do
+    wait_idle
+    stage=codec-path
+    if modem "cd $s; sh j46-codec-path.sh on"; then
+        stage=mixer
+        if modem 'grep -qx sprdphonesc2730 /proc/asound/card0/id; tinymix VBC_MUX_ADC0_SOURCE | grep -q ADC_SOURCE_IIS'; then
+            stage=adc-source
+            if modem "cd $s; sh j46-adc-source.sh on"; then break; fi
+        fi
+    fi
+    [ "$attempt" -lt 6 ] || exit 1
+    logger -t phx-voice "Retrying $stage after attempt $attempt"
+    sleep 2
+done
 stage=reset-profile
 if modem "test -f $s/voice-period-bound"; then
     wait_idle
