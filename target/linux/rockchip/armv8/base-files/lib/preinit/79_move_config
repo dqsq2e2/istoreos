@@ -3,6 +3,13 @@ move_config() {
 
 	. /lib/upgrade/common.sh
 
+	if grep -aqF 'phx,phx-r3588' /proc/device-tree/compatible; then
+		partdev="$(/usr/libexec/phx-upgrade boot)" || return 1
+		mkdir -p /boot
+		mount -t vfat -o rw,noatime "$partdev" /boot
+		return $?
+	fi
+
 	if export_bootdevice && export_partdevice partdev 1; then
 		mkdir -p /boot
 		mount -o rw,noatime "/dev/$partdev" /boot

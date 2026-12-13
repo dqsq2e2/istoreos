@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+grep -qx 'phx,phx-r3588' /tmp/sysinfo/board_name || exit 0
+. /lib/functions/system.sh
+
+# The eMMC CID survives a clean install. Use the WAN MAC to build a DUID-LL
+# before the generic defaults generate a random DUID for DHCPv4 and DHCPv6.
+if [ "$(uci -q get network.globals.dhcp_default_duid || echo auto)" = auto ] &&
+	[ -r /sys/class/block/mmcblk0/device/cid ]; then
+	wan_mac=$(macaddr_generate_from_mmc_cid mmcblk0)
+	[ -z "$wan_mac" ] || uci set "network.globals.dhcp_default_duid=00030001${wan_mac//:/}"
+fi
+
+if ! uci -q get network.wwan >/dev/null; then
+	uci batch <<-EOF
+		set network.wwan=interface
+		set network.wwan.proto=ncm
+		set network.wwan.device=/dev/phx-fm650-at
+		set network.wwan.pdptype=IPV4V6
+		set network.wwan.profile=1
+		set network.wwan.metric=100
+	EOF
+fi
+
+wan_zone=$(uci show firewall | sed -n "s/\.name='wan'$//p")
+[ -n "$wan_zone" ] || exit 1
+case " $(uci -q get "$wan_zone.network") " in
+	*" wwan "*) ;;
+	*) uci add_list "$wan_zone.network=wwan" ;;
+esac
+
+case " $(uci -q get dockerd.globals.blocked_interfaces) " in
+	*" wwan "*) ;;
+	*) uci add_list dockerd.globals.blocked_interfaces=wwan ;;
+esac

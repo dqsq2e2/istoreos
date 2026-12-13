@@ -1,0 +1,17 @@
+Select the hidden videobuf2 symbols from the kernel configuration when
+the external Rockchip HDMI receiver is enabled. Include vmalloc for the
+shared OpenWrt kmod-video-videobuf2 package.
+
+--- a/drivers/media/platform/rockchip/Kconfig
++++ b/drivers/media/platform/rockchip/Kconfig
+@@ -4,3 +4,10 @@ comment "Rockchip media platform drivers"
+ 
+ source "drivers/media/platform/rockchip/rga/Kconfig"
+ source "drivers/media/platform/rockchip/rkisp1/Kconfig"
++
++config VIDEO_ROCKCHIP_HDMIRX_BUFFERS
++	tristate "Buffer support for the external Rockchip HDMI receiver"
++	depends on VIDEO_DEV && HAS_DMA
++	select VIDEOBUF2_DMA_CONTIG
++	select VIDEOBUF2_V4L2
++	select VIDEOBUF2_VMALLOC

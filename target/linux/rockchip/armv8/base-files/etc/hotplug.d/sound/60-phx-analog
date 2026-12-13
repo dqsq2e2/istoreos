@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+[ "$ACTION" = add ] || exit 0
+case "$DEVNAME" in
+	snd/controlC[0-9]*) ;;
+	*) exit 0 ;;
+esac
+tr '\000' '\n' </proc/device-tree/compatible | grep -Fqx phx,phx-r3588 || exit 0
+
+card=${DEVNAME#snd/controlC}
+[ "$(cat "/sys/class/sound/card$card/id")" = Analog ] || exit 0
+
+amixer -q -c "$card" sset Speaker 50% || exit 1
+amixer -q -c "$card" sset HP 50% || exit 1
+
+# The speaker and headphone outputs use the RT5640's independent mixers.
+# Capture the board microphone on the left and the CTIA microphone on the right.
+for control in 'Stereo DAC MIXL DAC L1' 'Stereo DAC MIXR DAC R1' \
+		'SPK MIXL DAC L1' 'SPK MIXR DAC R1' \
+		'SPOL MIX SPKVOL L' 'SPOR MIX SPKVOL R' \
+		'Speaker Channel' 'Speaker L' 'Speaker R' \
+		'OUT MIXL DAC L1' 'OUT MIXR DAC R1' 'HPO MIX HPVOL' \
+		'HP Channel' 'HP L' 'HP R' \
+		'RECMIXL BST1' 'RECMIXR BST2' \
+		'Stereo ADC MIXL ADC1' 'Stereo ADC MIXR ADC1'; do
+	amixer -q -c "$card" sset "$control" on || exit 1
+done

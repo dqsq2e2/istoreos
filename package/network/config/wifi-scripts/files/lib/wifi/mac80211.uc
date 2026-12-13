@@ -1,5 +1,5 @@
 #!/usr/bin/env ucode
-import { readfile } from "fs";
+import { popen, readfile } from "fs";
 import * as uci from 'uci';
 
 const bands_order = [ "60G", "6G", "5G", "2G" ];
@@ -45,13 +45,17 @@ for (let phy_name, phy in board.wlan) {
 		let s = "wireless." + name;
 		let si = "wireless.default_" + name;
 
-		let band_name = filter(bands_order, (b) => radio.bands[b])[0];
+		// The onboard AP6275P can host one AP. Start on 5 GHz channel 36
+		// so the access point does not have to wait for DFS.
+		let phx = board.model?.id == "phx,phx-r3588" &&
+		          match(phy.path ?? "", /^a40800000\.pcie\//) && radio.bands["5G"];
+		let band_name = phx ? "5G" : filter(bands_order, (b) => radio.bands[b])[0];
 		if (!band_name)
 			continue;
 
 		let band = info.bands[band_name];
 		let rband = radio.bands[band_name];
-		let channel = rband.default_channel ?? "auto";
+		let channel = phx ? 36 : (rband.default_channel ?? "auto");
 
 		let width = band.max_width;
 		if (band_name == "2G")
@@ -91,6 +95,18 @@ for (let phy_name, phy in board.wlan) {
 			if (!country && band_name != '2g')
 				defaults = null;
 			num_global_macaddr = board.wlan.defaults.ssids?.[band_name]?.mac_count;
+		}
+
+		if (phx) {
+			htmode = "VHT80";
+			let random = popen("getrandom 12", "r");
+			let key = random?.read(12);
+			random?.close();
+			let cid = readfile("/sys/class/block/mmcblk0/device/cid");
+			let suffix = cid ? substr(cid, 24, 4) : substr(replace(macaddr, /:/g, ""), -4);
+			if (length(key) != 12)
+				continue;
+			defaults = { ssid: `PHX-R3588-${suffix}`, encryption: "psk2", key: hexenc(key) };
 		}
 
 		if (length(info.radios) > 0)

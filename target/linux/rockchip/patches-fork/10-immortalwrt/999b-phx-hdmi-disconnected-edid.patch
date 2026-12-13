@@ -1,0 +1,13 @@
+drm/hdmi: clear cached EDID on disconnect without querying an absent sink
+
+--- a/drivers/gpu/drm/display/drm_hdmi_state_helper.c
++++ b/drivers/gpu/drm/display/drm_hdmi_state_helper.c
+@@ -768,6 +768,8 @@
+ 	if (status == connector_status_disconnected) {
+ 		// TODO: also handle CEC and scramber, HDMI sink disconnected.
+ 		drm_connector_hdmi_audio_plugged_notify(connector, false);
++		drm_edid_connector_update(connector, NULL);
++		return;
+ 	}
+ 
+ 	if (connector->hdmi.funcs->read_edid)

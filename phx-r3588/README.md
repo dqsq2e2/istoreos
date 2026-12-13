@@ -1,0 +1,9 @@
+# PHX-R3588 · iStoreOS 25.12
+
+Run `bash phx-r3588/build.sh` in a clean Linux checkout with the OpenWrt prerequisites, gdisk, mtools, dosfstools, Node.js 22 and Go 1.25.14. See [online builds](https://github.com/dqsq2e2/istoreos-build). `REFRESH_PLUGINS=true` refreshes feed and plugin Git revisions. The default uses `plugins.lock`. Prebuilt binary releases have separate version and digest pins.
+
+* `*-emmc.img.gz` is the destructive initial installation image. It includes the PHX mainline U-Boot and RKdev recovery from 11.27-r2.
+* `*-sysupgrade.bin` is for the LuCI firmware upload page. Check SHA256SUMS before upload. It carries the boot FAT and SquashFS, with fwtool metadata and payload checksums. Checksums do not authenticate the publisher.
+* Both RKdev and plain GPT installations need the three unique eMMC partitions `istoreos-boot` (at least 64 MiB), `istoreos-root` (large enough for the new system) and `istoreos-overlay`. Root must boot by PARTUUID. The upgrader preserves the partition table, existing root GUID, bootloader, environment, recovery and unrelated partitions. Do not use full-disk images for upgrades. Versions predating this handler need a compatibility update first.
+* Keeping settings retains the overlay and removes matching legacy PHX hotfixes. Clearing settings resets the overlay. Back up settings first. There is no A/B rollback. Do not interrupt power.
+* Includes FM650 management and voice, EasyTier, zTC1Control, and TingReader with Chinese translations. TingReader is disabled initially. Its LuCI program manager installs the backend on demand.

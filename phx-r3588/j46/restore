@@ -1,0 +1,97 @@
+#!/bin/sh
+# Restore only the verified PHX / FM650-CN-23 pair. No dial, answer or USB-mode changes.
+set -eu
+umask 077
+s=/tmp/phx-j46-bench
+assets=/usr/share/phx-cellular/j46
+[ "$(uname -r)" = 6.12.112 ] && [ "$(cat /tmp/sysinfo/board_name)" = phx,phx-r3588 ] || exit 2
+[ -e /etc/phx-cellular/no-j46 ] && exit 0
+mkdir -p "$s/.android"
+exec 8>"$s/setup.lock"
+flock -n 8 || exit 0
+cd "$s"
+if [ -f line.enabled ]; then sh j46-line.sh status; exit; fi
+stage=modem
+trap 'rc=$?; if [ "$rc" != 0 ]; then echo "Voice startup failed at $stage ($rc)" >&2; fi' EXIT
+at() {
+    flock /var/lock/qmodem-at-_dev_ttyUSB1.lock sms_tool -D -d /dev/phx-fm650-diag at "$1" | tr -d '\r'
+}
+check_idle() {
+    at AT+CLCC | awk '/^\+CLCC:/{busy=1} /^OK$/{ok=1} END{exit busy||!ok}' || return 1
+    for f in /proc/asound/PCM/pcm0[pc]/sub0/status; do grep -qx closed "$f" || return 1; done
+}
+wait_idle() {
+    local attempt
+    for attempt in $(seq 1 20); do
+        if check_idle; then return 0; fi
+        sleep 2
+    done
+    return 1
+}
+adb() { HOME="$s" /usr/bin/adb -P 5038 "$@" 8>&-; }
+modem() {
+    adb shell "set -e; $1; echo PHX_DONE" | tr -d '\r' | awk '/^PHX_DONE$/{ok=1} END{exit !ok}'
+}
+ready=0
+for n in $(seq 1 90); do
+    if [ -e /dev/phx-fm650-diag ] && grep -q 'PHX 5G PCM' /proc/asound/cards &&
+       at AT+CGMR | grep -Fqx '86600.1000.00.05.17.11' &&
+       at AT+GTUSBMODE? | grep -Eq '^\+GTUSBMODE: *37$'; then ready=1; break; fi
+    sleep 2
+done
+[ "$ready" = 1 ]
+stage=idle
+wait_idle
+stage=usb
+. /lib/functions/phx-fm650.sh
+found=0
+for i in /sys/bus/usb/devices/*:1.6; do
+    [ -e "$i/bInterfaceClass" ] || continue
+    dev=${i%:*}
+    phx_fm650_usb_path "$(readlink -f "$dev")" || continue
+    [ "$(cat "$dev/idVendor"):$(cat "$dev/idProduct")" = 2cb7:0a05 ] || continue
+    [ "$(cat "$i/bInterfaceClass")$(cat "$i/bInterfaceSubClass")$(cat "$i/bInterfaceProtocol")" = ff4201 ] || continue
+    if [ "$(basename "$(readlink "$i/driver" || true)")" = option ]; then printf '%s' "${i##*/}" >"$i/driver/unbind"; fi
+    found=1; break
+done
+[ "$found" = 1 ]
+printf '0x2cb7\n' > .android/adb_usb.ini
+ln -sf /usr/bin/adb adb
+for n in $(seq 1 15); do [ "$(adb get-state 2>/dev/null)" = device ] && break; sleep 1; done
+[ "$(adb get-state)" = device ]
+stage=compatibility
+modem 'test "$(uname -r)" = 4.14.98; echo "05e08c68bbbb3b5d2ba5afc492b591fbaf0b283853b421ce3281aaab1db4bf60  /usr/bin/audiohal" | sha256sum -c -; test -d /sys/bus/i2c/devices/3-001a; test ! -d /sys/module/fm650_media_fifo'
+(cd "$assets" && sha256sum -c SHA256SUMS >/dev/null)
+cp "$assets"/host/* .
+modem "umask 077; mkdir -p $s"
+for f in "$assets"/modem/*; do
+    name=${f##*/}
+    stage=transfer-$name
+    sum=$(sha256sum "$f" | cut -d ' ' -f 1)
+    verified=0
+    for attempt in 1 2 3; do
+        if adb push "$f" "$s/$name.new" >/dev/null 2>&1 &&
+           modem "cd $s; echo '$sum  $name.new' | sha256sum -c -; chmod 600 $name.new; mv -f $name.new $name"; then verified=1; break; fi
+        sleep 1
+    done
+    [ "$verified" = 1 ]
+done
+stage=idle-before-audio
+wait_idle
+stage=codec
+modem "cd $s; chmod 700 pcm-audio-mount pcm-hal-control; if [ ! -d /sys/module/fm650_nau8822_bus ]; then insmod fm650_nau8822_bus.ko; fi; sh j46-codec-path.sh on; for n in 1 2 3 4 5 6; do if grep -q sprdphone /proc/asound/cards; then break; fi; sleep 1; done; grep -q sprdphone /proc/asound/cards; sh j46-adc-source.sh on"
+stage=reset-profile
+if modem "test -f $s/voice-period-bound"; then
+    wait_idle
+    modem "cd $s; sh pcm-voice-config.sh restore"
+fi
+stage=enable
+for attempt in 1 2 3; do
+    wait_idle
+    if sh j46-line.sh enable && sh j46-line.sh status; then
+        logger -t phx-voice "Voice channel ready (attempt $attempt)"
+        exit 0
+    fi
+    sleep 3
+done
+exit 1

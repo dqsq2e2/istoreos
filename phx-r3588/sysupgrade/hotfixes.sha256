@@ -1,0 +1,6 @@
+0fe9ad671ea2e225cf681fdf414eecca20a116b8abd2eebd466a60c194c9711d  usr/sbin/phx-cellular
+73539f7b38e3aff46b6215320792fae8274609c1e3cdd246765e091072780994  usr/lib/lua/luci/phx_cellular.lua
+315d6b4abebcea6d1b2590f68b4654cc3778580023221b8680eea6f4230d2698  usr/libexec/phx-fm650-query
+29eb6274c548eadcff207a1255f9ba8edd294d86460029791ff4372d45cee7bd  www/luci-static/resources/view/modem/phx_cellular.js
+6651a46163ff4526cf12a7b624b3a5235a308eba9991d2f07f6338206158b94d  lib/modules/6.12.112/drm_display_helper.ko
+012358d16653b0257f10361d1bd616fa5889cdf17a42214d79825ff8f8f7d850  lib/modules/6.12.112/rockchip-hdmirx.ko

@@ -4,8 +4,33 @@
 
 REQUIRE_IMAGE_METADATA=1
 
+phx_board() {
+	[ "$(board_name)" = "phx,phx-r3588" ] || grep -aqF 'phx,phx-r3588' /proc/device-tree/compatible
+}
+
+if phx_board; then
+	RAMFS_COPY_BIN="$RAMFS_COPY_BIN /usr/libexec/phx-upgrade /usr/sbin/blkid sha256sum"
+	RAMFS_COPY_DATA="$RAMFS_COPY_DATA /lib/upgrade/phx-bridge.sha256"
+fi
+
+# Remove only byte-identical hotfixes from pre-sysupgrade installations.
+phx_clean_hotfixes() {
+	local hash file actual
+	cd /overlay/upper || return 1
+	while read -r hash file; do
+		[ -f "$file" ] && [ ! -L "$file" ] || continue
+		actual="$(sha256sum "$file")" || return 1
+		[ "${actual%% *}" != "$hash" ] || rm -f "$file" || return 1
+	done < /lib/upgrade/phx-bridge.sha256
+}
+
 platform_check_image() {
 	local diskdev partdev diff
+
+	if phx_board; then
+		/usr/libexec/phx-upgrade check "$1" || return 74
+		return 0
+	fi
 
 	export_bootdevice && export_partdevice diskdev 0 || {
 		v "Unable to determine upgrade device"
@@ -34,6 +59,17 @@ platform_check_image() {
 
 platform_do_upgrade() {
 	local diskdev partdev diff
+
+	if phx_board; then
+		if [ -n "$UPGRADE_BACKUP" ]; then
+			/usr/libexec/phx-upgrade keep "$1" || exit 1
+			( phx_clean_hotfixes ) || exit 1
+		else
+			/usr/libexec/phx-upgrade reset "$1" || exit 1
+		fi
+		sync
+		return 0
+	fi
 
 	export_bootdevice && export_partdevice diskdev 0 || {
 		v "Unable to determine upgrade device"

@@ -1,0 +1,143 @@
+--- a/sound/soc/codecs/Kconfig
++++ b/sound/soc/codecs/Kconfig
+@@ -720,6 +720,12 @@
+ config SND_SOC_BT_SCO
+ 	tristate "Dummy BT SCO codec driver"
+ 
++config SND_SOC_PHX_MODEM_PCM
++	tristate "PHX-R3588 M.2 modem PCM endpoint"
++	help
++	  Expose the digital voice interface on the PHX-R3588 M.2 modem
++	  socket to an ASoC machine driver.
++
+ config SND_SOC_CHV3_CODEC
+ 	tristate "Google Chameleon v3 codec driver"
+ 	help
+--- a/sound/soc/codecs/Makefile
++++ b/sound/soc/codecs/Makefile
+@@ -464,6 +464,8 @@
+ obj-$(CONFIG_SND_SOC_AW88399)	+= snd-soc-aw88399.o
+ obj-$(CONFIG_SND_SOC_BD28623)	+= snd-soc-bd28623.o
+ obj-$(CONFIG_SND_SOC_BT_SCO)	+= snd-soc-bt-sco.o
++snd-soc-phx-modem-pcm-objs := phx-modem-pcm.o
++obj-$(CONFIG_SND_SOC_PHX_MODEM_PCM) += snd-soc-phx-modem-pcm.o
+ obj-$(CONFIG_SND_SOC_CHV3_CODEC) += snd-soc-chv3-codec.o
+ obj-$(CONFIG_SND_SOC_CQ0093VC) += snd-soc-cq93vc.o
+ obj-$(CONFIG_SND_SOC_CPCAP)	+= snd-soc-cpcap.o
+--- /dev/null
++++ b/sound/soc/codecs/phx-modem-pcm.c
+@@ -0,0 +1,72 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Digital voice connection to the modem in the PHX-R3588 M.2 socket. */
++
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <sound/soc.h>
++
++/* The two serial slots are exposed as two ALSA channels by I2S2. */
++#define PHX_MODEM_PCM_RATES (SNDRV_PCM_RATE_8000 | SNDRV_PCM_RATE_16000 | \
++			     SNDRV_PCM_RATE_32000 | SNDRV_PCM_RATE_48000)
++
++static struct snd_soc_dai_driver phx_modem_pcm_dai = {
++	.name = "phx-modem-pcm",
++	.playback = {
++		.stream_name = "Playback",
++		.channels_min = 2,
++		.channels_max = 2,
++		.rates = PHX_MODEM_PCM_RATES,
++		.formats = SNDRV_PCM_FMTBIT_S16_LE,
++	},
++	.capture = {
++		.stream_name = "Capture",
++		.channels_min = 2,
++		.channels_max = 2,
++		.rates = PHX_MODEM_PCM_RATES,
++		.formats = SNDRV_PCM_FMTBIT_S16_LE,
++	},
++	.symmetric_rate = 1,
++};
++
++static const struct snd_soc_dapm_widget phx_modem_pcm_widgets[] = {
++	SND_SOC_DAPM_INPUT("Modem DOUT"),
++	SND_SOC_DAPM_OUTPUT("Modem DIN"),
++};
++
++static const struct snd_soc_dapm_route phx_modem_pcm_routes[] = {
++	{ "Capture", NULL, "Modem DOUT" },
++	{ "Modem DIN", NULL, "Playback" },
++};
++
++static const struct snd_soc_component_driver phx_modem_pcm_component = {
++	.dapm_widgets = phx_modem_pcm_widgets,
++	.num_dapm_widgets = ARRAY_SIZE(phx_modem_pcm_widgets),
++	.dapm_routes = phx_modem_pcm_routes,
++	.num_dapm_routes = ARRAY_SIZE(phx_modem_pcm_routes),
++};
++
++static int phx_modem_pcm_probe(struct platform_device *pdev)
++{
++	return devm_snd_soc_register_component(&pdev->dev,
++					       &phx_modem_pcm_component,
++					       &phx_modem_pcm_dai, 1);
++}
++
++static const struct of_device_id phx_modem_pcm_of_match[] = {
++	{ .compatible = "phx,phx-r3588-modem-pcm" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, phx_modem_pcm_of_match);
++
++static struct platform_driver phx_modem_pcm_driver = {
++	.probe = phx_modem_pcm_probe,
++	.driver = {
++		.name = "phx-modem-pcm",
++		.of_match_table = phx_modem_pcm_of_match,
++	},
++};
++module_platform_driver(phx_modem_pcm_driver);
++
++MODULE_DESCRIPTION("PHX-R3588 M.2 modem PCM audio endpoint");
++MODULE_LICENSE("GPL");
+--- /dev/null
++++ b/Documentation/devicetree/bindings/sound/phx,phx-r3588-modem-pcm.yaml
+@@ -0,0 +1,39 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/sound/phx,phx-r3588-modem-pcm.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: PHX-R3588 M.2 modem digital voice interface
++
++maintainers:
++  - dqsq2e2 <192683602+dqsq2e2@users.noreply.github.com>
++
++description: |
++  The J46 M.2 connector carries a 1.8 V four-wire digital audio interface
++  between the modem and RK3588 I2S2. The modem supplies the bit and frame
++  clocks. The endpoint models the audio data pins, while modem control
++  and voice capability are provided separately by the modem firmware.
++
++allOf:
++  - $ref: dai-common.yaml#
++
++properties:
++  compatible:
++    const: phx,phx-r3588-modem-pcm
++
++  '#sound-dai-cells':
++    const: 0
++
++required:
++  - compatible
++  - '#sound-dai-cells'
++
++unevaluatedProperties: false
++
++examples:
++  - |
++    modem-pcm {
++        compatible = "phx,phx-r3588-modem-pcm";
++        #sound-dai-cells = <0>;
++    };

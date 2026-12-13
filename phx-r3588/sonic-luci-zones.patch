@@ -1,0 +1,47 @@
+--- a/htdocs/luci-static/resources/view/firewall/zones-sonic.js
++++ b/htdocs/luci-static/resources/view/firewall/zones-sonic.js
+@@ -6,6 +6,7 @@
+ 'require network';
+ 'require firewall';
+ 'require tools.firewall as fwtool';
++'require tools.fullconenat-sonic as fullcone';
+ 'require tools.widgets as widgets';
+ 
+ return view.extend({
+@@ -34,6 +35,7 @@
+ 
+ 		m = new form.Map('firewall', _('Firewall - Zone Settings'),
+ 			_('The firewall creates zones over your network interfaces to control network traffic flow.'));
++		fullcone.attach(m);
+ 
+ 		s = m.section(form.TypedSection, 'defaults', _('General Settings'));
+ 		s.anonymous = true;
+@@ -55,6 +57,7 @@
+ 		};
+ 
+ 		o = s.option(form.Flag, 'drop_invalid', _('Drop invalid packets'));
++		fullcone.addGlobal(s);
+ 
+ 		let p = [
+ 			s.option(form.ListValue, 'input', _('Input')),
+@@ -67,11 +70,6 @@
+ 			popt.value('DROP', _('drop'));
+ 			popt.value('ACCEPT', _('accept'));
+ 		}
+-		
+-		o = s.option(form.ListValue, 'fullcone', _('Enable FullCone-NAT'));
+-		o.value('0', _('Disable'));
+-		// o.value('1', _('Compatible Mode'));
+-		o.value('2', _('High Performing Mode'));
+ 
+ 		/* Netfilter flow offload support */
+ 
+@@ -181,6 +179,8 @@
+ 			return null;
+ 		};
+ 
++		fullcone.addZone(s);
++
+ 		o = s.taboption('general', form.Flag, 'mtu_fix', _('MSS clamping'));
+ 		o.modalonly = true;
+ 

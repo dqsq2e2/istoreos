@@ -1,0 +1,44 @@
+stmmac: defer extended VLAN table changes while the MAC is down
+
+NETDEV_DOWN deletes VID 0 after ndo_stop. The indirect table cannot
+complete a write without RX clocks. Skip empty slots that also match
+VID 0 and keep the software table authoritative across close/open.
+
+--- a/drivers/net/ethernet/stmicro/stmmac/dwmac4_core.c
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac4_core.c
+@@ -545,7 +545,10 @@
+ 		return -EPERM;
+ 	}
+ 
+-	ret = dwmac4_write_vlan_filter(dev, hw, index, val);
++	/* ndo_stop may have stopped the PHY RX clock. Replay the
++	 * extended table after DMA reset when the interface reopens.
++	 */
++	ret = netif_running(dev) ? dwmac4_write_vlan_filter(dev, hw, index, val) : 0;
+ 
+ 	if (!ret)
+ 		hw->vlan_filter[index] = val;
+@@ -570,8 +573,10 @@
+ 
+ 	/* Extended Rx VLAN Filter Enable */
+ 	for (i = 0; i < hw->num_vlan; i++) {
+-		if ((hw->vlan_filter[i] & GMAC_VLAN_TAG_DATA_VID) == vid) {
+-			ret = dwmac4_write_vlan_filter(dev, hw, i, 0);
++		if ((hw->vlan_filter[i] & GMAC_VLAN_TAG_DATA_VEN) &&
++		    (hw->vlan_filter[i] & GMAC_VLAN_TAG_DATA_VID) == vid) {
++			if (netif_running(dev))
++				ret = dwmac4_write_vlan_filter(dev, hw, i, 0);
+ 
+ 			if (!ret)
+ 				hw->vlan_filter[i] = 0;
+--- a/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
++++ b/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
+@@ -3949,6 +3949,8 @@
+ 	}
+ 
+ 	stmmac_init_coalesce(priv);
++	if (priv->hw->num_vlan > 1)
++		stmmac_restore_hw_vlan_rx_fltr(priv, dev, priv->hw);
+ 
+ 	phylink_start(priv->phylink);
+ 	/* We may have called phylink_speed_down before */

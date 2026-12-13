@@ -89,4 +89,7 @@ endef
 
 include $(SUBTARGET).mk
 
+include phx-image.mk
+include phx-device.mk
+
 $(eval $(call BuildImage))

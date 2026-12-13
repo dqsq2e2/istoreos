@@ -1,0 +1,14 @@
+Adapt the HDMI receiver to the hdmi-codec get_dai_id callback used by the
+HDMI QP audio backport. The receiver keeps its single DAI at index 0.
+
+--- a/drivers/media/platform/rockchip/hdmirx/rk_hdmirx.c
++++ b/drivers/media/platform/rockchip/hdmirx/rk_hdmirx.c
+@@ -3779,7 +3779,7 @@
+ }
+ 
+ static int hdmirx_audio_get_dai_id(struct snd_soc_component *comment,
+-				   struct device_node *endpoint)
++				   struct device_node *endpoint, void *data)
+ {
+ 	dev_dbg(comment->dev, "%s\n", __func__);
+ 	return 0;

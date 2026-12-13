@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+grep -qx 'phx,phx-r3588' /tmp/sysinfo/board_name || exit 0
+feeds=/etc/apk/repositories.d/distfeeds.list
+[ -f "$feeds" ] || exit 0
+
+# The PHX kernel modules use the ABI shipped with this image.
+sed -i '\|^https://downloads\.openwrt\.org/releases/[^/]*/targets/rockchip/armv8/kmods/[^/]*/packages\.adb$|d' "$feeds"

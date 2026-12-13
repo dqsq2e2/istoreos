@@ -127,8 +127,9 @@ endef
 define KernelPackage/rockchip-hdmirx
   SUBMENU:=Video Support
   TITLE:=Rockchip HDMI Receiver Vendor Driver
-  DEPENDS:=@TARGET_rockchip kmod-video-core +kmod-video-dma-contig +kmod-video-dv-timings \
+  DEPENDS:=@TARGET_rockchip +kmod-video-core +kmod-video-dma-contig +kmod-video-dv-timings \
     +kmod-rockchip-sip +kmod-rockchip-system-monitor +kmod-drm-rockchip
+  KCONFIG:=CONFIG_VIDEO_ROCKCHIP_HDMIRX_BUFFERS=m
   FILES:= \
 	$(PKG_BUILD_DIR)/drivers/media/platform/rockchip/hdmirx/rockchip-hdmirx-class.ko \
 	$(PKG_BUILD_DIR)/drivers/media/platform/rockchip/hdmirx/rockchip-hdmirx.ko

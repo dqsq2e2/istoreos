@@ -1,0 +1,12 @@
+opengt
+ set com 115200n81
+ set comecho off
+ set senddelay 0.02
+ waitquiet 1 0.2
+ send "AT+COPS?^m"
+ waitfor 5 "+COPS: 2^m","OK","ERROR"
+ if % = 0 goto deregistered
+ exit 1
+
+:deregistered
+ exit 0

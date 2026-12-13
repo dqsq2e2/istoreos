@@ -1,0 +1,30 @@
+diff --git a/net/modemmanager/Makefile b/net/modemmanager/Makefile
+--- a/net/modemmanager/Makefile
++++ b/net/modemmanager/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=modemmanager
+ PKG_VERSION:=1.24.0
+-PKG_RELEASE:=11
++PKG_RELEASE:=12
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL:=https://gitlab.freedesktop.org/mobile-broadband/ModemManager.git
+diff --git a/net/modemmanager/files/usr/share/ModemManager/modemmanager.common b/net/modemmanager/files/usr/share/ModemManager/modemmanager.common
+--- a/net/modemmanager/files/usr/share/ModemManager/modemmanager.common
++++ b/net/modemmanager/files/usr/share/ModemManager/modemmanager.common
+@@ -124,6 +124,14 @@ mm_report_event() {
+ 	local subsystem="$3"
+ 	local sysfspath="$4"
+ 
++	# netifd and the device's LuCI panel use dedicated AT ports in NCM mode.
++	# Other modems and an explicitly selected ModemManager WAN are unaffected.
++	if [ "$action" = add ] && [ -r /lib/functions/phx-fm650.sh ]; then
++		. /lib/functions/phx-fm650.sh
++		if phx_fm650_usb_path "$sysfspath" && phx_fm650_uses_ncm; then
++			return 1
++		fi
++	fi
+ 	# Do not save virtual devices
+ 	local virtual result
+ 	virtual="$(echo "$sysfspath" | cut -d'/' -f4)"

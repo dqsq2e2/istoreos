@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+[ "$ACTION" = add ] || exit 0
+grep -qx 'phx,phx-r3588' /tmp/sysinfo/board_name || exit 0
+
+# 10-wifi-detect has generated the defaults. A late wiphy can arrive
+# after netifd has already loaded the wireless configuration.
+device=$(readlink -f "/sys$DEVPATH/device") || exit 0
+case "$device" in
+	*/a40800000.pcie/*)
+		[ "$(ubus -S list network)" != network ] || /sbin/wifi reload
+		;;
+esac

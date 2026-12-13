@@ -1,0 +1,18 @@
+opengt
+ set com 115200n81
+ set comecho off
+ set senddelay 0.02
+ waitquiet 1 0.2
+ send "AT+CFUN?^m"
+ waitfor 5 "+CFUN: 1,","+CFUN: 1^m","OK","ERROR"
+ if % = 0 goto matched
+ if % = 1 goto matched
+ exit 1
+
+:matched
+ waitfor 2 "OK","ERROR"
+ if % = 0 goto ready
+ exit 1
+
+:ready
+ exit 0

@@ -62,6 +62,26 @@ _getpartofdisk()
 	return 0
 }
 
+_is_phx_r3588()
+{
+	local compatible=/proc/device-tree/compatible
+	[ -r "$compatible" ] && tr '\000' '\n' < "$compatible" | grep -Fxq 'phx,phx-r3588'
+}
+
+_phx_overlay_partition()
+{
+	local disk="$1" info part found
+	for info in /sys/block/"$disk"/*/uevent; do
+		[ -r "$info" ] || continue
+		grep -Fxq 'PARTNAME=istoreos-overlay' "$info" || continue
+		part="$(sed -n 's/^DEVNAME=//p' "$info")"
+		[ -n "$part" ] && [ -b "/dev/$part" ] && [ -z "$found" ] || return 1
+		found="/dev/$part"
+	done
+	[ -n "$found" ] || return 1
+	OVERLAY_DEV="$found"
+}
+
 _get_overlay_partition_default()
 {
 	local bootdisk="`_getbootdisk`"
@@ -80,6 +100,10 @@ _get_overlay_partition_default()
 	if [ -e /rom/note ]; then
 		# we are in mount_root if /rom/note exists
 		cat "/sys/block/$bootdisk/uevent" > /tmp/.bootdisk
+	fi
+	if _is_phx_r3588; then
+		_phx_overlay_partition "$bootdisk"
+		return $?
 	fi
 	local overlay_dev="`_getpartofdisk $bootdisk 3`"
 	[ -z "$overlay_dev" ] && {
@@ -110,7 +134,7 @@ get_overlay_partition()
 		log "No overlay partition in Docker"
 		return 1
 	}
-	_get_overlay_partition_default || _get_overlay_partition_fallback || {
+	_get_overlay_partition_default || { ! _is_phx_r3588 && _get_overlay_partition_fallback; } || {
 		log "Unable to determine overlay partition"
 		return 1
 	}

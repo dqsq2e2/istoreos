@@ -1,0 +1,54 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+. /lib/functions/phx-fm650.sh
+phx_fm650_uses_ncm || exit 1
+port=/dev/phx-fm650-diag
+[ -c "$port" ] || exit 2
+
+group=$1
+case "$1" in
+	status|overview|sim_info)
+		set -- AT AT+CGMI AT+CGMM AT+CGMR 'AT+GTDUALSIM?' 'AT+CPIN?' 'AT+COPS?' 'AT+CEREG?' 'AT+C5GREG?' 'AT+CIREG?' AT+CSQ AT+CESQ 'AT+GTCCINFO?'
+		case "$group" in
+			overview) set -- "$@" AT+CGSN AT+CIMI AT+ICCID AT+CNUM ;;
+			sim_info) set -- "$@" AT+CIMI AT+ICCID AT+CNUM ;;
+		esac ;;
+	at) set -- AT ;;
+	sim) set -- 'AT+GTDUALSIM?' 'AT+CPIN?' ;;
+	registration) set -- 'AT+CEREG?' 'AT+C5GREG?' 'AT+COPS?' ;;
+	voice) set -- 'AT+CIREG?' 'AT+CAVIMS?' ;;
+	signal) set -- AT+CSQ AT+CESQ ;;
+	radio) set -- 'AT+CFUN?' 'AT+GTRAT?' 'AT+GTCCINFO?' ;;
+	session) set -- AT+CGCONTRDP 'AT+GTRNDIS?' ;;
+	usb) set -- 'AT+GTUSBMODE?' ;;
+	*) exit 1 ;;
+esac
+
+# The other AT interface is reserved for netifd. Serialize dashboard and
+# diagnostic reads even when the user opens several browser tabs.
+exec 9>/var/lock/phx-fm650-diag.lock
+exec 8>/var/lock/qmodem-at-_dev_ttyUSB1.lock
+# Page loads can overlap the ten-second poll. Give the batch
+# a short retry window without holding either lock while waiting.
+case "$group" in
+	overview|sim_info) tries=12 ;;
+	*) tries=0 ;;
+esac
+until flock -n 9 && flock -n 8; do
+	flock -u 9
+	[ "$tries" -gt 0 ] || { printf '#busy\n'; exit 3; }
+	tries=$((tries - 1))
+	sleep 0.1
+done
+
+for command do
+	printf '#%s\n' "$command"
+	reply=$(sms_tool -D -d "$port" at "$command" 2>/dev/null)
+	result=$?
+	printf '%s\n' "$reply" | tr -d '\r'
+	if [ "$result" != 0 ]; then
+		printf '#failed\n'
+		[ "$result" = 1 ] && [ "$command" != AT ] || break
+	fi
+done

@@ -1,0 +1,26 @@
+opengt
+ set com 115200n81
+ set comecho off
+ set senddelay 0.02
+ waitquiet 1 0.2
+ send "AT+GTDUALSIM?^m"
+ waitfor 5 "+GTDUALSIM: 0,","+GTDUALSIM: 1,","ERROR"
+ if % = 0 goto sim1
+ if % = 1 goto sim2
+ exit 1
+
+:sim1
+ let s=1
+ goto matched
+
+:sim2
+ let s=2
+
+:matched
+ waitfor 2 "OK","ERROR"
+ if % = 0 goto selected
+ exit 1
+
+:selected
+ print s,"\n"
+ exit 0

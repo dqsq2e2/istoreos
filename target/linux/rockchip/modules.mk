@@ -36,6 +36,8 @@ define KernelPackage/drm-rockchip
 	CONFIG_ROCKCHIP_CDN_DP=n \
 	CONFIG_ROCKCHIP_DW_HDMI=y \
 	CONFIG_ROCKCHIP_DW_HDMI_QP=y \
+	CONFIG_ROCKCHIP_DW_DP=y \
+	CONFIG_TYPEC_DP_ALTMODE=m \
 	CONFIG_ROCKCHIP_DW_MIPI_DSI=n \
 	CONFIG_ROCKCHIP_DW_MIPI_DSI2=n \
 	CONFIG_ROCKCHIP_INNO_HDMI=n \
@@ -49,12 +51,14 @@ define KernelPackage/drm-rockchip
   FILES:= \
 	$(LINUX_DIR)/drivers/gpu/drm/bridge/synopsys/dw-hdmi.ko \
 	$(LINUX_DIR)/drivers/gpu/drm/bridge/synopsys/dw-hdmi-qp.ko \
+	$(LINUX_DIR)/drivers/gpu/drm/bridge/synopsys/dw-dp.ko \
 	$(LINUX_DIR)/drivers/gpu/drm/bridge/synopsys/dw-hdmi-cec.ko \
 	$(LINUX_DIR)/drivers/gpu/drm/bridge/display-connector.ko \
 	$(LINUX_DIR)/drivers/gpu/drm/rockchip/rockchipdrm.ko \
 	$(LINUX_DIR)/drivers/phy/rockchip/phy-rockchip-samsung-hdptx.ko \
-	$(LINUX_DIR)/drivers/media/cec/core/cec.ko
-  AUTOLOAD:=$(call AutoLoad,80,phy-rockchip-samsung-hdptx dw-hdmi-cec rockchipdrm display-connector)
+	$(LINUX_DIR)/drivers/media/cec/core/cec.ko \
+	$(LINUX_DIR)/drivers/usb/typec/altmodes/typec_displayport.ko
+  AUTOLOAD:=$(call AutoLoad,80,phy-rockchip-samsung-hdptx dw-hdmi-cec rockchipdrm display-connector typec_displayport)
 endef
 
 define KernelPackage/drm-rockchip/description
@@ -62,3 +66,5 @@ define KernelPackage/drm-rockchip/description
 endef
 
 $(eval $(call KernelPackage,drm-rockchip))
+
+include $(TOPDIR)/target/linux/rockchip/phx-modules.mk

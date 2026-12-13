@@ -1,0 +1,9 @@
+#!/bin/sh
+# Keep upstream web management opt-in on new devices.
+[ "$(uci -q get luci.main.lang)" != auto ] || uci set luci.main.lang=zh_cn
+css=/www/luci-static/argon/css/cascade.css
+if [ -f "$css" ] && ! grep -q 'PHX cellular navigation' "$css"; then
+    cat /usr/share/phx-cellular/menu.css >> "$css" || exit 1
+fi
+/etc/init.d/phx-cellular enable
+exit 0

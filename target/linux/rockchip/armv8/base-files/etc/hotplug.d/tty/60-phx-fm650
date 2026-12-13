@@ -1,0 +1,49 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+case "$DEVNAME" in
+	ttyUSB[0-9]*) ;;
+	*) exit 0 ;;
+esac
+tr '\000' '\n' </proc/device-tree/compatible | grep -Fqx phx,phx-r3588 || exit 0
+. /lib/functions/phx-fm650.sh
+
+link=/dev/phx-fm650-at
+diag=/dev/phx-fm650-diag
+tty="/dev/$DEVNAME"
+
+wwan_action() {
+	if phx_fm650_uses_ncm && [ "$(uci -q get network.wwan.auto)" != 0 ]; then
+		ubus -t 3 call network.interface.wwan "$1" >/dev/null 2>&1 || :
+	fi
+}
+
+case "$ACTION" in
+	add)
+		# Use the enumerated USB interface numbers, not global ttyUSB numbers.
+		device=$(readlink -f "/sys/class/tty/$DEVNAME/device") || exit 0
+		interface=${device%/*}
+		usb=${interface%/*}
+		phx_fm650_usb_path "$usb" || exit 0
+		[ -r "$interface/bInterfaceNumber" ] || exit 0
+		[ "$(cat "$usb/idVendor")" = 2cb7 ] || exit 0
+		case "$(cat "$usb/idProduct")" in
+			0a04|0a05|0a06|0a07) ;;
+			*) exit 0 ;;
+		esac
+		case "$(cat "$interface/bInterfaceNumber")" in
+			02) ln -sfn "$tty" "$link"; wwan_action up ;;
+			03) ln -sfn "$tty" "$diag" ;;
+		esac
+		;;
+	remove)
+		if [ "$(readlink "$diag")" = "$tty" ]; then
+			rm -f "$diag"
+		fi
+		[ "$(readlink "$link")" = "$tty" ] || exit 0
+		rm -f "$link"
+		rm -f /tmp/phx-fm650-registration-reset
+		# netifd may keep the NCM parent up after its DHCP child disappears.
+		wwan_action down
+		;;
+esac

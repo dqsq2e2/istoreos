@@ -1,0 +1,14 @@
+/* PHX cellular navigation */
+.main .main-left .nav li .menu[data-title='蜂窝网络']:before,
+.main .main-left .nav li .menu[data-title='Cellular_Network']:before {
+	content: '' !important;
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	vertical-align: -0.1em;
+	background:
+		linear-gradient(#10ae99, #10ae99) 0 100%/18% 28% no-repeat,
+		linear-gradient(#10ae99, #10ae99) 33% 100%/18% 51% no-repeat,
+		linear-gradient(#10ae99, #10ae99) 66% 100%/18% 75% no-repeat,
+		linear-gradient(#10ae99, #10ae99) 100% 100%/18% 100% no-repeat;
+}

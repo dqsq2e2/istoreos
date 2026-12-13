@@ -22,8 +22,42 @@ proto_ncm_init_config() {
 	proto_config_add_boolean sourcefilter
 	proto_config_add_boolean delegate
 	proto_config_add_int profile
+	proto_config_add_int simslot
 	proto_config_add_int mtu
 	proto_config_add_defaults
+}
+
+ncm_get_manufacturer() {
+	local device="$1"
+	local path
+
+	path="$(readlink -f "/sys/class/tty/${device##*/}/device")"
+	if [ -n "$path" ]; then
+		path="${path%/*}"
+		path="${path%/*}"
+		if [ "$(cat "$path/idVendor" 2>/dev/null)" = "2cb7" ] &&
+			[ "$(cat "$path/idProduct" 2>/dev/null)" = "0a05" ]; then
+			echo fibocom-fm650
+			return
+		fi
+	fi
+
+	gcom -d "$device" -s /etc/gcom/getcardinfo.gcom |
+		awk -v RS='[\r\n]+' 'NF && $0 !~ /AT\+CGMI/ { sub(/\+CGMI: /,""); print tolower($1); exit; }'
+}
+
+fm650_select_sim() {
+	local device="$1" slot="$2" pin="$3" selected
+	case "$slot" in 1|2) ;; *) return 1 ;; esac
+
+	selected=$(gcom -d "$device" -s /etc/gcom/phx-fm650-sim.gcom) || return 1
+	[ "$selected" != "$slot" ] || return 0
+	# A stored PIN may belong to the previously selected card.
+	[ -z "$pin" ] || return 1
+	echo "Selecting FM650 SIM $slot"
+	COMMAND="AT+GTDUALSIM=$((slot - 1))" gcom -d "$device" -s /etc/gcom/runcommand.gcom || return 1
+	sleep 1
+	[ "$(gcom -d "$device" -s /etc/gcom/phx-fm650-sim.gcom)" = "$slot" ]
 }
 
 proto_ncm_setup() {
@@ -34,8 +68,8 @@ proto_ncm_setup() {
 	local delegate ip4table ip6table mtu sourcefilter $PROTO_DEFAULT_OPTIONS
 	json_get_vars delegate ip4table ip6table mtu sourcefilter $PROTO_DEFAULT_OPTIONS
 
-	local apn auth delay device ifname mode password pdptype pincode profile username
-	json_get_vars apn auth delay device ifname mode password pdptype pincode profile username
+	local apn auth delay device ifname mode password pdptype pincode profile simslot username
+	json_get_vars apn auth delay device ifname mode password pdptype pincode profile simslot username
 
 	[ "$metric" = "" ] && metric="0"
 
@@ -57,10 +91,27 @@ proto_ncm_setup() {
 		return 1
 	}
 
-	device="$(readlink -f $device)"
+	local hotplug_modem=0
+	[ "$device" != /dev/phx-fm650-at ] || hotplug_modem=1
+	if [ "$hotplug_modem" = 1 ]; then
+		# USB may enumerate after netifd starts. Keep the interface
+		# available so the tty hotplug can request another setup.
+		local attempt=0
+		while [ ! -c "$device" ] && [ "$attempt" -lt 25 ]; do
+			sleep 1
+			attempt=$((attempt + 1))
+		done
+		[ -c "$device" ] || {
+			echo "Waiting for the PHX cellular modem"
+			proto_notify_error "$interface" NO_DEVICE
+			return 1
+		}
+	fi
+
+	device="$(readlink -f "$device")"
 	[ -e "$device" ] || {
 		echo "Control device not valid"
-		proto_set_available "$interface" 0
+		[ "$hotplug_modem" = 1 ] || proto_set_available "$interface" 0
 		return 1
 	}
 
@@ -86,13 +137,13 @@ proto_ncm_setup() {
 	[ -n "$ifname" ] || {
 		echo "The interface could not be found."
 		proto_notify_error "$interface" NO_IFACE
-		proto_set_available "$interface" 0
+		[ "$hotplug_modem" = 1 ] || proto_set_available "$interface" 0
 		return 1
 	}
 
 	start=$(date +%s)
 	while true; do
-		manufacturer=$(gcom -d "$device" -s /etc/gcom/getcardinfo.gcom | awk -v RS='\r?\n' 'NF && $0 !~ /AT\+CGMI/ { sub(/\+CGMI: /,""); print tolower($1); exit; }')
+		manufacturer=$(ncm_get_manufacturer "$device")
 		[ "$manufacturer" = "error" ] && {
 			manufacturer=""
 		}
@@ -125,12 +176,34 @@ proto_ncm_setup() {
 
 	json_get_values initialize initialize
 	for i in $initialize; do
+		# A PDP mode change restarts netifd even when the radio is ready.
+		# Preserve the radio state across this restart.
+		if [ "$hotplug_modem" = 1 ] && [ "$manufacturer" = fibocom-fm650 ] &&
+		   [ "$i" = "AT+CFUN=1" ] &&
+		   gcom -d "$device" -s /etc/gcom/phx-fm650-ready.gcom >/dev/null 2>&1; then
+			continue
+		fi
+
 		eval COMMAND="$i" gcom -d "$device" -s /etc/gcom/runcommand.gcom || {
 			echo "Failed to initialize modem"
 			proto_notify_error "$interface" INITIALIZE_FAILED
 			return 1
 		}
 	done
+
+	if [ "$manufacturer" = "fibocom-fm650" ]; then
+		# The modem can start a PDP session on its own before netifd runs.
+		# Closing an inactive session returns ERROR, which is safe here.
+		COMMAND="AT+GTRNDIS=0,$profile" gcom -d "$device" -s /etc/gcom/runcommand.gcom >/dev/null 2>&1 || :
+	fi
+
+	if [ "$hotplug_modem" = 1 ] && [ "$manufacturer" = fibocom-fm650 ] && [ -n "$simslot" ]; then
+		fm650_select_sim "$device" "$simslot" "$pincode" || {
+			echo "Failed to select FM650 SIM $simslot"
+			proto_notify_error "$interface" SIM_SWITCH_FAILED
+			return 1
+		}
+	fi
 
 	[ -n "$pincode" ] && {
 		PINCODE="$pincode" gcom -d "$device" -s /etc/gcom/setpin.gcom || {
@@ -140,6 +213,10 @@ proto_ncm_setup() {
 			return 1
 		}
 	}
+
+	if [ "$hotplug_modem" = 1 ] && [ "$manufacturer" = fibocom-fm650 ]; then
+		fm650_restore_registration "$device" || return 1
+	fi
 
 	json_get_values configure configure
 	echo "Configuring modem"
@@ -247,8 +324,11 @@ proto_ncm_teardown() {
 		return 1
 	}
 
-	device="$(readlink -f $device)"
+	local control_device="$device"
+	device="$(readlink -f "$control_device")"
 	[ -e "$device" ] || {
+		# USB removal has already disconnected the on-board modem.
+		[ "$control_device" != /dev/phx-fm650-at ] || return 0
 		echo "Control device not valid"
 		proto_set_available "$interface" 0
 		return 1
@@ -263,7 +343,7 @@ proto_ncm_teardown() {
 	json_get_vars manufacturer
 	[ $? -ne 0 -o -z "$manufacturer" ] && {
 		# Fallback to direct detect, for proper handle device replug.
-		manufacturer=$(gcom -d "$device" -s /etc/gcom/getcardinfo.gcom | awk 'NF && $0 !~ /AT\+CGMI/ { sub(/\+CGMI: /,""); print tolower($1); exit; }')
+		manufacturer=$(ncm_get_manufacturer "$device")
 		[ $? -ne 0 -o -z "$manufacturer" ] && {
 			echo "Failed to get modem information"
 			proto_notify_error "$interface" GETINFO_FAILED
@@ -291,6 +371,26 @@ proto_ncm_teardown() {
 	proto_init_update "*" 0
 	proto_send_update "$interface"
 }
+fm650_restore_registration() {
+	local device="$1" restart=/tmp/phx-fm650-registration-reset attempt
+	[ ! -e "$restart" ] || return 0
+
+	# Only recover explicit deregistration. Leave an automatic search or
+	# a registered radio alone, even when its PDP activation has failed.
+	for attempt in 1 2 3; do
+		gcom -d "$device" -s /etc/gcom/phx-fm650-deregistered.gcom >/dev/null 2>&1 || return 0
+		[ "$attempt" = 3 ] || sleep 3
+	done
+
+	: > "$restart"
+	echo "Restoring automatic operator selection on the FM650"
+	COMMAND="AT+CFUN=0" gcom -d "$device" -s /etc/gcom/runcommand.gcom || return 1
+	sleep 3
+	COMMAND="AT+CFUN=1" gcom -d "$device" -s /etc/gcom/runcommand.gcom || return 1
+	sleep 3
+	COMMAND="AT+COPS=0" gcom -d "$device" -s /etc/gcom/runcommand.gcom
+}
+
 [ -n "$INCLUDE_ONLY" ] || {
 	add_protocol ncm
 }
