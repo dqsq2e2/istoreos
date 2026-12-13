@@ -324,16 +324,7 @@ func handle(r Request) (reply, error) {
 	case "forward", "saveForward", "testForward", "forwardTestStatus", "previewForward", "clearDeliveries":
 		return forwardAction(r)
 	case "at":
-		if r.Slot != 0 && r.Slot != modemSlot() {
-			return nil, wrongSIM
-		}
-		for _, q := range queries {
-			if r.Value == q {
-				v, e := at(q)
-				return reply{"text": v}, e
-			}
-		}
-		return nil, bad
+		return terminalAT(r)
 	case "queries":
 		return reply{"queries": queries, "activeSlot": liveSlot}, nil
 	case "radio", "saveRadio", "applyRadio", "lockCell", "unlockCell":

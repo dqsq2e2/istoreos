@@ -456,7 +456,7 @@ function M.action(uci)
     end
     if args.op=='data' or args.op=='saveData' or args.op=='connectData' then return data_settings(uci,args) end
     local result = gateway(payload)
-    if args.op == 'changeIMEI' or args.op == 'applyRadio' or args.op == 'lockCell' or args.op == 'unlockCell' then invalidate() end
+    if args.op == 'at' or args.op == 'changeIMEI' or args.op == 'applyRadio' or args.op == 'lockCell' or args.op == 'unlockCell' then invalidate() end
     send(result or {error='蜂窝服务未就绪或响应超时'})
 end
 

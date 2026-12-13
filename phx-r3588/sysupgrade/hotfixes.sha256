@@ -4,3 +4,6 @@
 29eb6274c548eadcff207a1255f9ba8edd294d86460029791ff4372d45cee7bd  www/luci-static/resources/view/modem/phx_cellular.js
 6651a46163ff4526cf12a7b624b3a5235a308eba9991d2f07f6338206158b94d  lib/modules/6.12.112/drm_display_helper.ko
 012358d16653b0257f10361d1bd616fa5889cdf17a42214d79825ff8f8f7d850  lib/modules/6.12.112/rockchip-hdmirx.ko
+762a3ac161095512aea6d76b8864c1e20afcbaf45089c846bb8fcf434f08d8d9  usr/sbin/phx-cellular
+fd4c9bc879f09006a112e2adc3f7370981f1d795e62d3fcf98131488cbf65b30  usr/lib/lua/luci/phx_cellular.lua
+f469fd33fa8e35ea9f0901c4aaf7c70cad486e95bed3c5dd032f3c84913af515  www/luci-static/resources/view/modem/phx_cellular.js

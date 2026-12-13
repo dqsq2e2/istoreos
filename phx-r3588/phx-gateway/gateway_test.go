@@ -24,8 +24,8 @@ func TestRouting(t *testing.T) {
 	if _, e := handle(Request{Op: "lock", Value: "10"}); e != busy {
 		t.Fatal("lock during call")
 	}
-	if _, e := handle(Request{Op: "at", Value: "AT+CFUN=0"}); e != bad {
-		t.Fatal("AT allowlist")
+	if _, e := handle(Request{Op: "at", Value: "AT\rAT"}); e != bad {
+		t.Fatal("terminal line validation")
 	}
 	f := Forward{Target: "12345678901", Keyword: "测试"}
 	if matches(SMS{Sender: c.number, Content: "测试"}, f) || matches(SMS{Sender: "12345", Content: "[PHX] 测试"}, f) || !matches(SMS{Sender: "12345", Content: "测试"}, f) {

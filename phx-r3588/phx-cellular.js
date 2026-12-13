@@ -39,6 +39,12 @@ const css = `#phx-cellular{--accent:#078878;--edge:rgba(124,140,155,.23);line-he
 #phx-cellular .pc-message{padding:15px 0;border-top:1px solid var(--edge)}#phx-cellular progress{width:100%;accent-color:var(--accent)}
 @media(max-width:850px){#phx-cellular .pc-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#phx-cellular .pc-card,#phx-cellular .pc-kpi{padding:14px}#phx-cellular .pc-kpi b{font-size:18px}}`;
 const extra = `
+#phx-cellular .pc-at-send{display:grid;gap:10px;align-items:center;grid-template-columns:minmax(150px,22%) minmax(0,1fr) auto}
+#phx-cellular .pc-at-send>*{min-width:0;height:40px;margin:0}
+#phx-cellular .pc-at-send input,#phx-cellular pre.pc-at-log{font:14px/1.7 ui-monospace,Consolas,monospace}
+#phx-cellular pre.pc-at-log{min-height:200px;padding:16px;border-radius:9px;background:#111d2b;color:#d7eee9;border:0;user-select:text;word-break:break-word}
+@media(max-width:600px){#phx-cellular .pc-at-send{grid-template-columns:minmax(0,1fr) auto}#phx-cellular .pc-at-send select{grid-column:1/-1}}
+
 #phx-cellular .pc-secret{display:flex;align-items:center;gap:8px;min-width:0;justify-content:flex-end;font-variant-numeric:tabular-nums}
 #phx-cellular .pc-secret>span{min-width:0;overflow-wrap:anywhere;user-select:text}
 #phx-cellular .pc-secret .pc-mask{letter-spacing:.35px;opacity:.85;user-select:none}
@@ -705,30 +711,70 @@ function radio(root, d, selectedSlot = d.state.Slot, expanded = false) {
 	draw();
 }
 function terminal(root, d) {
-	const cmd = select(
-			d.queries.map((q) => [q, q]),
-			'AT+CSQ',
-		),
-		out = E('pre', {}, '等待查询');
-	root.append(
-		card(
-			'AT 查询',
-			field('选择命令', cmd),
-			flex(
-				button('执行查询', async () => {
-					out.textContent = '正在查询…';
-					try {
-						out.textContent = (await api('at', { Value: cmd.value, Slot: d.activeSlot })).text;
-					} catch (e) {
-						out.textContent = e.message;
-					}
-				}),
-				button('清空', () => (out.textContent = ''), 'neutral'),
-			),
-			div('pc-note', small('只提供只读命令，拨号、写入和重启指令已禁用。')),
-		),
-		card('模组响应', out),
-	);
+	const cmd = input('', '输入 AT 指令，例如 AT+CSQ');
+	cmd.spellcheck = false;
+	cmd.setAttribute('autocapitalize', 'off');
+	cmd.setAttribute('aria-label', 'AT 指令');
+	const preset = select([['', '常用指令'], ...d.queries.map(q => [q, q])], '');
+	preset.setAttribute('aria-label', '常用指令');
+	const out = E('pre', {class:'pc-at-log',role:'log','aria-live':'polite'}, '等待发送指令');
+	const history = [];
+	let cursor = 0, draft = '', lines = [];
+	function append(text) {
+		lines.push(text);
+		if (lines.length > 50) lines.shift();
+		out.textContent = lines.join('\n\n');
+		out.scrollTop = out.scrollHeight;
+	}
+	const send = button('发送', async () => {
+		const value = cmd.value.trim();
+		if (!/^AT/i.test(value) || /[\x00-\x1f\x7f\u2028\u2029]/.test(value) || new TextEncoder().encode(value).length > 1024) {
+			cmd.focus();
+			throw Error('请输入以 AT 开头的单行指令，最长 1024 字节。');
+		}
+		if (!d.queries.includes(value.toUpperCase()) && !/^AT(?:I\d*|[+^][a-z0-9_]+=?\?)?$/i.test(value) &&
+			!window.confirm('自定义指令将直接发送到模块，可能改变设置、断开网络或产生费用。确认发送？')) return;
+		cmd.disabled = preset.disabled = true;
+		send.textContent = '发送中…';
+		if (history.at(-1) !== value) history.push(value);
+		if (history.length > 50) history.shift();
+		cursor = history.length;
+		draft = '';
+		const title = new Date().toLocaleTimeString('zh-CN', {hour12:false}) + '  › ' + value;
+		try {
+			const res = await api('at', {Value:value, Slot:d.activeSlot});
+			append(title + '\n' + res.text);
+			cmd.value = '';
+		} catch (e) {
+			append(title + '\n' + e.message);
+		} finally {
+			cmd.disabled = preset.disabled = false;
+			send.textContent = '发送';
+			cmd.focus();
+		}
+	});
+	preset.onchange = () => {
+		if (preset.value) cmd.value = preset.value;
+		preset.value = '';
+		cmd.focus();
+	};
+	cmd.onkeydown = ev => {
+		if (ev.isComposing || send.disabled) return;
+		if (ev.key === 'Enter') { ev.preventDefault(); if (!ev.repeat) send.click(); return; }
+		if (!history.length || !['ArrowUp','ArrowDown'].includes(ev.key)) return;
+		ev.preventDefault();
+		if (cursor === history.length) draft = cmd.value;
+		cursor = Math.max(0, Math.min(history.length, cursor + (ev.key === 'ArrowUp' ? -1 : 1)));
+		cmd.value = history[cursor] ?? draft;
+		cmd.setSelectionRange(cmd.value.length, cmd.value.length);
+	};
+	const clear = button('清空记录', () => {
+		history.length = cursor = 0;
+		lines = []; out.textContent = '等待发送指令'; draft = cmd.value = '';
+	}, 'neutral');
+	root.append(card('发送指令', div('pc-at-send', preset, cmd, send),
+		note('回车发送，↑ ↓ 调用本页历史。写入指令可能导致网络中断或模块重启。')),
+		card('终端记录', out, div('pc-flex pc-between', small('指令和响应仅保留在当前页面'), clear)));
 }
 async function messages(root) {
 	const simOptions = [[1, 'SIM 1'], [2, 'SIM 2']];
@@ -2069,6 +2115,7 @@ async function renderTool(root) {
 	if (mode === 'sms') return messages(root);
 	const renderers = { sip: sipPage, traffic, data: mobileData, forward: forwarding, radio, terminal };
 	const d = await api(mode === 'terminal' ? 'queries' : mode);
+	if (mode === 'terminal' && !d.activeSlot) return terminal(root,d);
 	if (mode === 'terminal') return activeOnly(root, d.activeSlot, el => terminal(el,d));
 	renderers[mode](root, d);
 }
