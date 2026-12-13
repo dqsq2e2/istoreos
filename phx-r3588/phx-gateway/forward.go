@@ -202,7 +202,7 @@ func sendMail(f Forward, m SMS) error {
 		return e
 	}
 	title := map[string]string{"zh": "短信", "en": "SMS", "tr": "SMS"}[f.Lang] + " " + m.Sender
-	body := base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s\n%s · SIM %d · %s", m.Content, m.Timestamp, m.Slot, f.Device)))
+	body := base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s\n%s · %s · %s", m.Content, m.Timestamp, simLabel(m.Slot), f.Device)))
 	_, e = fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n", f.MailFrom, f.MailTo, mime.BEncoding.Encode("utf-8", title))
 	if e != nil {
 		return e

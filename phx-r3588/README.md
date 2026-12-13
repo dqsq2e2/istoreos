@@ -7,3 +7,7 @@ Run `bash phx-r3588/build.sh` in a clean Linux checkout with the OpenWrt prerequ
 * Both RKdev and plain GPT installations need the three unique eMMC partitions `istoreos-boot` (at least 64 MiB), `istoreos-root` (large enough for the new system) and `istoreos-overlay`. Root must boot by PARTUUID. The upgrader preserves the partition table, existing root GUID, bootloader, environment, recovery and unrelated partitions. Do not use full-disk images for upgrades. Versions predating this handler need a compatibility update first.
 * Keeping settings retains the overlay and removes matching legacy PHX hotfixes. Clearing settings resets the overlay. Back up settings first. There is no A/B rollback. Do not interrupt power.
 * Includes FM650 management and voice, EasyTier, zTC1Control, and TingReader with Chinese translations. TingReader is disabled initially. Its LuCI program manager installs the backend on demand.
+
+## Network defaults
+
+LAN uses eth1 and 192.168.88.1, WAN and WAN6 use eth0. The initial 5 GHz SSID is `istoreos` with WPA2 key `12345678`. Change this public default and set a private administrator password before deployment. Keeping settings retains the existing network configuration. SIM 1 corresponds to internal slot 2 and SIM 2 to slot 1. Per-card data remains attached to the same physical SIM position.

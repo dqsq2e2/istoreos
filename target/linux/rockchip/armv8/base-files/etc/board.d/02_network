@@ -33,8 +33,8 @@ rockchip_setup_interfaces()
 		ucidef_set_interfaces_lan_wan 'eth1' 'eth0'
 		;;
 	phx,phx-r3588)
-		ucidef_set_interface "lan" device "eth0" protocol "static" ipaddr "192.168.88.1"
-		ucidef_set_interface_wan "eth1"
+		ucidef_set_interface "lan" device "eth1" protocol "static" ipaddr "192.168.88.1"
+		ucidef_set_interface_wan "eth0"
 		;;
 	friendlyarm,nanopc-t6|\
 	friendlyarm,nanopi-r5c|\

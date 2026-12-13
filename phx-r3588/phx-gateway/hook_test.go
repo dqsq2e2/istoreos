@@ -19,7 +19,7 @@ func TestHookTemplates(t *testing.T) {
 		Text   string
 		Nested []string
 	}
-	if e != nil || json.Unmarshal([]byte(body), &obj) != nil || obj.Text != m.Content || obj.Nested[0] != "SIM 2 2026-12-13 12:00 +86123 PHX sms unique" {
+	if e != nil || json.Unmarshal([]byte(body), &obj) != nil || obj.Text != m.Content || obj.Nested[0] != "SIM 1 2026-12-13 12:00 +86123 PHX sms unique" {
 		t.Fatal(e, body)
 	}
 	u, e := url.Parse(endpoint)

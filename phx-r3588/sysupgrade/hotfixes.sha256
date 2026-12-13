@@ -7,3 +7,5 @@
 762a3ac161095512aea6d76b8864c1e20afcbaf45089c846bb8fcf434f08d8d9  usr/sbin/phx-cellular
 fd4c9bc879f09006a112e2adc3f7370981f1d795e62d3fcf98131488cbf65b30  usr/lib/lua/luci/phx_cellular.lua
 f469fd33fa8e35ea9f0901c4aaf7c70cad486e95bed3c5dd032f3c84913af515  www/luci-static/resources/view/modem/phx_cellular.js
+f7b9f191495f52d5c5283a4c099ec3933cc52d362d74d1ad9bd0c027bba79f57  www/luci-static/resources/view/modem/phx_cellular.js
+47fe6a89f020ff85bfbcd6dffc406804930cfa5ded24e648e1a10a7bb0520f43  usr/sbin/phx-cellular

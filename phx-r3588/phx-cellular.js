@@ -49,7 +49,9 @@ const extra = `
 #phx-cellular .pc-secret>span{min-width:0;overflow-wrap:anywhere;user-select:text}
 #phx-cellular .pc-secret .pc-mask{letter-spacing:.35px;opacity:.85;user-select:none}
 #phx-cellular .pc-row:has(.pc-secret){align-items:center;padding:5px 0}
-#phx-cellular button.pc-edit-id{min-height:24px;margin-left:6px;padding:1px 4px;border:none;box-shadow:none;background:transparent;color:var(--accent);font-size:12px;cursor:pointer}
+#phx-cellular button.pc-edit-id{display:inline-grid;place-items:center;vertical-align:middle;width:30px;height:30px;min-height:30px;margin-left:4px;padding:0;border:none;border-radius:7px;box-shadow:none;background:transparent;color:var(--accent);cursor:pointer}
+#phx-cellular button.pc-edit-id svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+#phx-cellular button.pc-edit-id:is(:hover,:focus-visible){background:var(--tint)}
 #phx-cellular dialog.pc-imei{width:min(440px,94vw);margin:auto;border-radius:14px;border:1px solid var(--edge);padding:20px;color:inherit;background:Canvas;color:CanvasText;color-scheme:light dark;z-index:100}
 #phx-cellular dialog.pc-imei::backdrop{background:rgba(15,23,42,.45)}
 #phx-cellular .pc-sms-tools{margin-bottom:24px;gap:10px}
@@ -194,7 +196,9 @@ async function post(path, values) {
 const api = (op, args = {}) => post('action', { payload: JSON.stringify({ op, ...args }) });
 const reg = (x) => ['未注册', '已注册', '搜索中', '注册被拒', '未知', '漫游注册'][x];
 const unit = (n, u) => (n == null ? null : n + ' ' + u);
-const slotLabel = (n) => (n === 1 || n === 2 ? 'SIM ' + n : '未识别');
+const slotLabel = (n) => (n === 1 || n === 2 ? 'SIM ' + (3 - n) : '未识别');
+// Keep stored slot IDs stable and sort by the printed SIM number.
+const simChoices = [[2, slotLabel(2)], [1, slotLabel(1)]];
 const simState = (s) =>
 	({
 		READY: '就绪',
@@ -302,7 +306,14 @@ function privateFields() {
 function dashboard(d, secret, refresh) {
 	const imei = secret('IMEI', 'imei', d.diagnostics === 'ready');
 	if (d.private?.imei && !imei.querySelector('.pc-edit-id')) {
-		const edit = E('button', {type:'button',class:'pc-edit-id','aria-label':'修改模块串号'},'改串');
+		const edit = E('button', {type:'button',class:'pc-edit-id',title:'编辑 IMEI','aria-label':'编辑 IMEI'});
+		const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
+		icon.setAttribute('viewBox','0 0 24 24');
+		icon.setAttribute('aria-hidden','true');
+		const pen = document.createElementNS(icon.namespaceURI,'path');
+		pen.setAttribute('d','M14 5l5 5M4 15L16.5 2.5a2.1 2.1 0 0 1 3 0l2 2a2.1 2.1 0 0 1 0 3L9 20l-6 1z');
+		icon.append(pen);
+		edit.append(icon);
 		const previous = d.private.imei;
 		edit.onclick = () => editIMEI(previous, refresh);
 		imei.firstElementChild.append(edit);
@@ -546,7 +557,7 @@ function mobileData(root, d) {
 	}, 10);
 }
 function simPicker(value, onChange, label = '查看 / 控制 SIM') {
-	const sel = select([[1, slotLabel(1)], [2, slotLabel(2)]], value);
+	const sel = select(simChoices, value);
 	sel.onchange = () => onChange(+sel.value);
 	return simControl(sel, label);
 }
@@ -777,7 +788,7 @@ function terminal(root, d) {
 		card('终端记录', out, div('pc-flex pc-between', small('指令和响应仅保留在当前页面'), clear)));
 }
 async function messages(root) {
-	const simOptions = [[1, 'SIM 1'], [2, 'SIM 2']];
+	const simOptions = simChoices;
 	const filter = select([[0, '全部 SIM'], ...simOptions], 0);
 	const sender = select([[0, '当前数据卡'], ...simOptions], 0);
 	const number = input('', '号码，如 10086 或 +86…', 'tel');
@@ -942,10 +953,7 @@ function forwarding(root, d) {
 			d.independent ? 'split' : 'shared',
 		),
 		profile = select(
-			[
-				['1', slotLabel(1)],
-				['2', slotLabel(2)],
-			],
+			simChoices,
 			String(d.activeSlot || 1),
 		),
 		choose = simControl(profile),
@@ -1934,10 +1942,7 @@ function bytes(n) {
 }
 function traffic(root, d) {
 	const chooser = select(
-			[
-				['1', slotLabel(1)],
-				['2', slotLabel(2)],
-			],
+			simChoices,
 			d.slot,
 		),
 		box = div(''),

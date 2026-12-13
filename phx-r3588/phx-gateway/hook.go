@@ -44,6 +44,14 @@ func defaults(f *Forward) {
 		f.Lang = "zh"
 	}
 }
+// Presentation only. Stored messages, per-card policies and modem IDs stay unchanged.
+func simLabel(slot int) string {
+	if slot == 1 || slot == 2 {
+		return fmt.Sprintf("SIM %d", 3-slot)
+	}
+	return "SIM"
+}
+
 func render(f Forward, m SMS) (string, string, error) {
 	defaults(&f)
 	kind := "sms"
@@ -52,7 +60,7 @@ func render(f Forward, m SMS) (string, string, error) {
 		kind = "test"
 		event = "sms.test"
 	}
-	values := map[string]string{"from": m.Sender, "text": m.Content, "content": m.Content, "time": m.Timestamp, "sim": fmt.Sprintf("SIM %d", m.Slot), "device": f.Device, "kind": kind, "event": event, "id": m.Hash}
+	values := map[string]string{"from": m.Sender, "text": m.Content, "content": m.Content, "time": m.Timestamp, "sim": simLabel(m.Slot), "device": f.Device, "kind": kind, "event": event, "id": m.Hash}
 	if values["device"] == "" {
 		values["device"] = "PHX-R3588"
 	}
