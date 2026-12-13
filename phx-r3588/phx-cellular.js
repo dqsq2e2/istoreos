@@ -252,7 +252,7 @@ function privateFields() {
 				rows.delete(key);
 				if (!available) return row(label, fallback);
 				if (!d.sim_can_switch) return row(label, '••••••••');
-				return row(label, key === 'phone' && d.no_number ? 'SIM 卡未提供号码' : '暂不可用');
+				return row(label, key === 'phone' && d.no_number ? '暂未读到本机号码' : '暂不可用');
 			}
 			const previous = rows.get(key);
 			if (previous?.raw === raw) return previous.node;

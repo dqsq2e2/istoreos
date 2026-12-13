@@ -134,6 +134,31 @@ local function identity_value(field, lines)
 	end
 end
 
+-- A numeric SIP username may be an IMSI. Only trust international SIP
+-- numbers, and prefer a tel URI if the network provides both.
+local function ims_phone(lines, imsi)
+	local sip
+	for _, line in ipairs(lines or {}) do
+		local body = line:match('^%+SPPAURI:%s*(.*)')
+		if body then
+			for uri in body:lower():gmatch('[^%s,<>"]+') do
+				local scheme, number = uri:match('^(%a+):([^@;?]+)')
+				if number then
+					number = number:gsub('[().%-]', '')
+					local digits = number:match('^%+?(%d+)$')
+					if digits and #digits >= 3 and #digits <= 15 and digits ~= imsi
+						and not digits:match('^0+$') then
+						if scheme == 'tel' then return number end
+						if (scheme == 'sip' or scheme == 'sips') and number:sub(1,1) == '+'
+							and uri:find('@', 1, true) then sip = sip or number end
+					end
+				end
+			end
+		end
+	end
+	return sip
+end
+
 -- Store only device state. Permissions and UCI values belong to the caller.
 local nixio = require 'nixio'
 local json = require 'luci.jsonc'
@@ -209,6 +234,9 @@ local function collect(preload)
 			if field == 'imei' or (slot and sim == 'READY') then
 				private[field] = identity_value(field, replies[command])
 			end
+		end
+		if not private.phone and slot and sim == 'READY' and ims_state == '1' then
+			private.phone = ims_phone(replies['AT+SPPAURI?'], private.imsi)
 		end
 		if not private.phone then
 			for _, line in ipairs(replies['AT+CNUM'] or {}) do

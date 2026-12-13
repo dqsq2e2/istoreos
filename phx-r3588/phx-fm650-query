@@ -11,8 +11,8 @@ case "$1" in
 	status|overview|sim_info)
 		set -- AT AT+CGMI AT+CGMM AT+CGMR 'AT+GTDUALSIM?' 'AT+CPIN?' 'AT+COPS?' 'AT+CEREG?' 'AT+C5GREG?' 'AT+CIREG?' AT+CSQ AT+CESQ 'AT+GTCCINFO?'
 		case "$group" in
-			overview) set -- "$@" AT+CGSN AT+CIMI AT+ICCID AT+CNUM ;;
-			sim_info) set -- "$@" AT+CIMI AT+ICCID AT+CNUM ;;
+			overview) set -- "$@" AT+CGSN AT+CIMI AT+ICCID AT+CNUM 'AT+SPPAURI?' ;;
+			sim_info) set -- "$@" AT+CIMI AT+ICCID AT+CNUM 'AT+SPPAURI?' ;;
 		esac ;;
 	at) set -- AT ;;
 	sim) set -- 'AT+GTDUALSIM?' 'AT+CPIN?' ;;
