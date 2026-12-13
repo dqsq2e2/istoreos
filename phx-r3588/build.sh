@@ -45,6 +45,8 @@ for pkg in luci-app-tingreader luci-i18n-tingreader-zh-cn luci-app-easytier luci
     grep -Fx "CONFIG_PACKAGE_$pkg=y" .config
 done
 make -j8 download || make -j1 download V=s
+# The target/linux/compile shortcut skips tools and GCC on a clean runner.
+make -j"$jobs" prepare || make -j1 prepare V=s
 make -j"$jobs" target/linux/compile || make -j1 target/linux/compile V=s
 bash "$port/install-j46.sh" files
 make -j"$jobs" || make -j1 V=s
