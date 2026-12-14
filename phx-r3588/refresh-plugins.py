@@ -3,7 +3,7 @@
 import concurrent.futures, hashlib, subprocess, sys, re, time
 from pathlib import Path
 out=Path('build_dir/phx-refresh');out.mkdir(parents=True,exist_ok=True)
-repos='''kenzok8/small-package dqsq2e2/luci-app-zTC1Control dqsq2e2/luci-app-tingreader linkease/lcdsimple linkease/nas-packages linkease/nas-packages-luci jjm2473/openwrt-apps Siriling/5G-Modem-Support gdy666/luci-app-lucky kenzok8/openwrt-honk kenzok8/wall VIKINGYFY/packages immortalwrt/luci immortalwrt/packages mufeng05/openwrt-sonic-fullcone dqsq2e2/immortalwrt'''.split()
+repos='''kenzok8/small-package dqsq2e2/luci-app-zTC1Control dqsq2e2/luci-app-tingreader lisaac/luci-app-dockerman lisaac/luci-lib-docker linkease/lcdsimple linkease/nas-packages linkease/nas-packages-luci jjm2473/openwrt-apps Siriling/5G-Modem-Support gdy666/luci-app-lucky kenzok8/openwrt-honk kenzok8/wall VIKINGYFY/packages immortalwrt/luci immortalwrt/packages mufeng05/openwrt-sonic-fullcone dqsq2e2/immortalwrt'''.split()
 def run(*args):return subprocess.check_output(args,timeout=1200,text=True).strip()
 def fetch(r):
  if isinstance(r,Path):

@@ -41,7 +41,7 @@ bash "$port/install-upgrade.sh" files
 touch package/kernel/linux/Makefile
 cp "$port/build.config" .config
 make defconfig
-for pkg in luci-app-tingreader luci-i18n-tingreader-zh-cn luci-app-easytier luci-app-ztc1control luci-app-modem kmod-sprd-pcie; do
+for pkg in luci-app-dockerman luci-i18n-dockerman-zh-cn luci-lib-docker luci-app-tingreader luci-i18n-tingreader-zh-cn luci-app-easytier luci-app-ztc1control luci-app-modem kmod-sprd-pcie; do
     grep -Fx "CONFIG_PACKAGE_$pkg=y" .config
 done
 make -j8 download || make -j1 download V=s
@@ -65,4 +65,12 @@ unsquashfs -offset "$root_offset" -cat "$image" usr/share/luci/menu.d/luci-proto
     python3 -c 'import json, sys; sys.exit("Duplicate cellular menu: admin/status/modemmanager" if "admin/status/modemmanager" in json.load(sys.stdin) else 0)'
 unsquashfs -offset "$root_offset" -cat "$image" usr/lib/lua/luci/controller/modem.lua |
     grep -F 'entry({"admin", "status", "modemmanager"}, alias("admin", "cellular", "overview"))'
+for file in usr/lib/lua/luci/controller/dockerman.lua usr/lib/lua/luci/docker.lua usr/lib/lua/luci/i18n/dockerman.zh-cn.lmo; do
+    unsquashfs -offset "$root_offset" -cat "$image" "$file" > "build_dir/${file##*/}"
+    test -s "build_dir/${file##*/}"
+done
+if unsquashfs -offset "$root_offset" -cat "$image" usr/share/luci/menu.d/luci-app-dockerman.json 2>/dev/null | grep -F 'admin/docker/overview'; then
+    echo 'Conflicting Docker menus in image' >&2
+    exit 1
+fi
 (cd release && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)

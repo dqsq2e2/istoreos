@@ -51,6 +51,18 @@ stage_package() {
 	tar -xf "dl/$archive" -C "$work" --strip-components="$strip" "${archive_paths[@]}"
 }
 
+# Use the same Lua controller and Engine API library as wrt_release.
+stage_package lisaac luci-app-dockerman @lock "" 2 applications/luci-app-dockerman
+stage_package lisaac luci-lib-docker @lock "" 2 collections/luci-lib-docker
+python3 "$port/prepare-dockerman.py" "$work"
+mv feeds/luci/applications/luci-app-dockerman "$work/original-dockerman"
+mv "$work/luci-app-dockerman" feeds/luci/applications/
+if [[ -d feeds/luci/libs/luci-lib-docker ]]; then
+    mv feeds/luci/libs/luci-lib-docker "$work/original-docker-lib"
+fi
+mv "$work/luci-lib-docker" feeds/luci/libs/
+ln -sfn ../../../feeds/luci/libs/luci-lib-docker package/feeds/luci/luci-lib-docker
+
 stage_package linkease lcdsimple @lock "" 1 lcdsimple
 stage_package linkease nas-packages @lock "" 3 network/services/quickstart
 stage_package linkease nas-packages-luci @lock "" 2 luci/luci-app-quickstart
@@ -136,7 +148,7 @@ install -D -m 644 "$work/openclash-mihomo.Makefile" package/phx-apps/openclash-m
 bash "$port/install-sonic.sh" "$work"
 install -D -m 644 "$provenance" build_dir/phx-addon-sources.tsv
 
-# Keep legacy cellular URLs in the PHX controller; move Docker to the top level.
+# Keep legacy cellular URLs in the PHX controller.
 python3 - <<'PY'
 import json
 from pathlib import Path
@@ -146,28 +158,4 @@ mm_menu = Path("feeds/luci/protocols/luci-proto-modemmanager/"
 mm_routes = json.loads(mm_menu.read_text())
 if mm_routes.pop("admin/status/modemmanager", None) is not None:
     mm_menu.write_text(json.dumps(mm_routes, indent="\t", ensure_ascii=False) + "\n")
-
-package = Path("feeds/luci/applications/luci-app-dockerman")
-menu = package / "root/usr/share/luci/menu.d/luci-app-dockerman.json"
-common = package / "htdocs/luci-static/resources/dockerman/common.js"
-old, new = "admin/services/dockerman", "admin/docker"
-
-routes = json.loads(menu.read_text())
-if new not in routes:
-    routes = {
-        path.replace(old, new): route for path, route in routes.items()
-    }
-    for route in routes.values():
-        action = route.get("action", {})
-        if action.get("type") == "alias":
-            action["path"] = action["path"].replace(old, new)
-    routes[new].update(title="Docker", order=45)
-    # QuickStart and existing bookmarks can still dispatch the old URLs.
-    for path in (old, f"{old}/*"):
-        routes[path] = {"action": {"type": "alias", "path": new}}
-    menu.write_text(json.dumps(routes, indent="\t", ensure_ascii=False) + "\n")
-
-source = common.read_text()
-if old in source:
-    common.write_text(source.replace(old, new))
 PY
