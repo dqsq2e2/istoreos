@@ -1,6 +1,6 @@
 # PHX-R3588 · iStoreOS 25.12
 
-Run `bash phx-r3588/build.sh` in a clean Linux checkout with the OpenWrt prerequisites, gdisk, mtools, dosfstools, Node.js 22 and Go 1.25.14. See [online builds](https://github.com/dqsq2e2/istoreos-build). `REFRESH_PLUGINS=true` refreshes feed and plugin Git revisions. The default uses `plugins.lock`. Prebuilt binary releases have separate version and digest pins.
+Run `bash phx-r3588/build.sh` in a clean Linux checkout with the OpenWrt prerequisites, gdisk, mtools, dosfstools, Node.js 22 and Go 1.25.14. See [online builds](https://github.com/dqsq2e2/istoreos-build). Each build updates feeds, fetches the default branch of each external plugin, and resolves the ARM64 releases for EasyTier, Mihomo and Lucky. The release includes the resulting revisions and digests in `phx-addon-sources.tsv` and `feeds.buildinfo`.
 
 * `*-emmc.img.gz` is the destructive initial installation image. It includes the PHX mainline U-Boot and RKdev recovery from 11.27-r2.
 * `*-sysupgrade.bin` is for the LuCI firmware upload page. Check SHA256SUMS before upload. It carries the boot FAT and SquashFS, with fwtool metadata and payload checksums. Checksums do not authenticate the publisher.

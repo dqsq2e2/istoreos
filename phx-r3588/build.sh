@@ -5,22 +5,8 @@ cd "$(dirname "$0")/.."
 port=$PWD/phx-r3588
 jobs=${JOBS:-$(nproc)}
 mkdir -p dl build_dir staging_dir/image/phx-rkdev files/lib/firmware/brcm
-if [[ ${REFRESH_PLUGINS:-false} == true ]]; then
-    cp feeds.conf.default feeds.conf
-    ./scripts/feeds update -a
-    python3 "$port/refresh-plugins.py"
-    cp build_dir/phx-refresh/results.tsv "$port/plugins.lock"
-    while read -r feed rev branch; do
-        [[ $feed != feeds/* ]] || git -C "$feed" checkout --detach "$rev"
-    done < "$port/plugins.lock"
-    ./scripts/feeds update -i -a
-else
-    awk 'NR==FNR {rev[$1]=$2;next} $1=="src-git" {sub(/;.*/,"",$3);print $1,$2,$3"^"rev["feeds/"$2]}' "$port/plugins.lock" feeds.conf.default > feeds.conf
-    ./scripts/feeds update -a
-fi
-while read -r feed rev branch; do
-    [[ $feed != feeds/* ]] || test "$(git -C "$feed" rev-parse HEAD)" = "$rev"
-done < "$port/plugins.lock"
+cp feeds.conf.default feeds.conf
+./scripts/feeds update -a
 ./scripts/feeds install -a
 rm -f package/feeds/luci/luci-app-weechat
 zip=phx-r3588-v1-emmc-11.27-r2.zip
@@ -52,7 +38,7 @@ bash "$port/install-j46.sh" files
 make -j"$jobs" || make -j1 V=s
 out=bin/targets/rockchip/armv8
 mkdir -p release
-cp "$out"/*phx_phx-r3588*{emmc.img.gz,sysupgrade.bin,.manifest} "$out"/*.buildinfo "$out/profiles.json" "$port/plugins.lock" build_dir/phx-addon-sources.tsv release/
+cp "$out"/*phx_phx-r3588*{emmc.img.gz,sysupgrade.bin,.manifest} "$out"/*.buildinfo "$out/profiles.json" build_dir/phx-addon-sources.tsv release/
 image=$(realpath release/*sysupgrade.bin)
 staging_dir/host/bin/fwtool -i release/metadata.json "$image"
 grep -F phx,phx-r3588 release/metadata.json
