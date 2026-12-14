@@ -65,6 +65,9 @@ stage_package gdy666 luci-app-lucky 1 lucky luci-app-lucky
 stage_package kenzok8 small-package 1 luci-app-openclash luci-app-easytier
 stage_package dqsq2e2 luci-app-zTC1Control 1 luci-app-ztc1control
 stage_package huladabang luci-app-device-gateway 1
+# Argon positions the empty-table placeholder over the preset buttons.
+sed -i 's/rows.append(opener, entry);/rows.querySelectorAll("tr.placeholder").forEach(row => row.remove()); rows.append(opener, entry);/' \
+	"$work/luci-app-device-gateway/htdocs/luci-static/resources/view/device-gateway/rules.js"
 stage_package dqsq2e2 luci-app-tingreader 1 luci-app-tingreader version.mk
 install -m 644 "$work/version.mk" package/phx-apps/version.mk
 mv "$work/luci-app-easytier" "$work/et-src"
