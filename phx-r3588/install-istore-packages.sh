@@ -26,11 +26,17 @@ stage_package() {
 	curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --retry-all-errors \
 		--connect-timeout 15 --max-time 900 -o "$archive" "https://codeload.github.com/$owner/$repo/tar.gz/$revision"
 	hash=$(sha256sum "$archive" | cut -d ' ' -f 1)
-	printf '%s\t%s\t%s\t%s\n' "$owner/$repo" "$revision" "$hash" "$*" | tee -a "$provenance"
+	printf '%s\t%s\t%s\t%s\n' "$owner/$repo" "$revision" "$hash" "${*:-.}" | tee -a "$provenance"
 	for path in "$@"; do
 		archive_paths+=("$repo-$revision/$path")
 	done
-	tar -xf "$archive" -C "$work" --strip-components="$strip" "${archive_paths[@]}"
+	if (( $# )); then
+		tar -xf "$archive" -C "$work" --strip-components="$strip" "${archive_paths[@]}"
+	else
+		# The repository root is the package directory.
+		mkdir "$work/$repo"
+		tar -xf "$archive" -C "$work/$repo" --strip-components="$strip"
+	fi
 	rm -f -- "$archive"
 }
 
@@ -58,6 +64,7 @@ stage_package Siriling 5G-Modem-Support 1 \
 stage_package gdy666 luci-app-lucky 1 lucky luci-app-lucky
 stage_package kenzok8 small-package 1 luci-app-openclash luci-app-easytier
 stage_package dqsq2e2 luci-app-zTC1Control 1 luci-app-ztc1control
+stage_package huladabang luci-app-device-gateway 1
 stage_package dqsq2e2 luci-app-tingreader 1 luci-app-tingreader version.mk
 install -m 644 "$work/version.mk" package/phx-apps/version.mk
 mv "$work/luci-app-easytier" "$work/et-src"
@@ -123,7 +130,7 @@ sed -i 's|admin/nas|admin/services|g' \
 sed -i 's/+miniupnpd /+miniupnpd-nftables /' "$work/luci-app-upnp/Makefile"
 sed -i 's/^PKG_RELEASE:=beta$/PKG_RELEASE:=1/' "$work/luci-app-openclash/Makefile"
 git -C "$work" apply "$port/axonhub-build.patch"
-addons=(luci-app-tingreader easytier luci-app-easytier luci-app-ztc1control lucky luci-app-lucky luci-app-openclash honk luci-app-honk v2ray-geodata axonhub \
+addons=(luci-app-device-gateway luci-app-tingreader easytier luci-app-easytier luci-app-ztc1control lucky luci-app-lucky luci-app-openclash honk luci-app-honk v2ray-geodata axonhub \
 	luci-app-axonhub luci-app-upnp miniupnpd luci-app-wolultra luci-app-eqos samba4 luci-app-samba4)
 for addon in "${addons[@]}"; do
 	rm -rf -- "package/phx-apps/$addon"

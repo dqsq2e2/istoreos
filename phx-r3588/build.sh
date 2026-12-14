@@ -27,7 +27,7 @@ bash "$port/install-upgrade.sh" files
 touch package/kernel/linux/Makefile
 cp "$port/build.config" .config
 make defconfig
-for pkg in luci-app-dockerman luci-i18n-dockerman-zh-cn luci-lib-docker luci-app-tingreader luci-i18n-tingreader-zh-cn luci-app-easytier luci-app-ztc1control luci-app-modem kmod-sprd-pcie; do
+for pkg in luci-app-dockerman luci-i18n-dockerman-zh-cn luci-lib-docker luci-app-tingreader luci-i18n-tingreader-zh-cn luci-app-easytier luci-app-ztc1control luci-app-device-gateway flock luci-app-modem kmod-sprd-pcie; do
     grep -Fx "CONFIG_PACKAGE_$pkg=y" .config
 done
 make -j8 download || make -j1 download V=s
@@ -42,7 +42,9 @@ cp "$out"/*phx_phx-r3588*{emmc.img.gz,sysupgrade.bin,.manifest} "$out"/*.buildin
 image=$(realpath release/*sysupgrade.bin)
 staging_dir/host/bin/fwtool -i release/metadata.json "$image"
 grep -F phx,phx-r3588 release/metadata.json
-grep -E '^luci-app-tingreader - ' release/*.manifest
+for pkg in luci-app-tingreader luci-app-device-gateway flock; do
+    grep -F "${pkg} - " release/*.manifest
+done
 gzip -t release/*.img.gz
 PHX_IMAGE=$image go test -v "$port"/sysupgrade/*.go
 # PHX-SYSTEM-v1 stores SquashFS after the 88-byte header and 64 MiB boot image.
@@ -53,6 +55,10 @@ unsquashfs -offset "$root_offset" -cat "$image" usr/lib/lua/luci/controller/mode
     grep -F 'entry({"admin", "status", "modemmanager"}, alias("admin", "cellular", "overview"))'
 unsquashfs -offset "$root_offset" -cat "$image" etc/board.d/02_network |
     grep -F 'ucidef_set_interface "lan" device "eth1" protocol "static" ipaddr "192.168.1.1"'
+for file in usr/libexec/device-gateway-sync etc/init.d/device-gateway www/luci-static/resources/view/device-gateway/rules.js usr/bin/util-linux-flock; do
+    unsquashfs -offset "$root_offset" -cat "$image" "$file" > "build_dir/${file##*/}"
+    test -s "build_dir/${file##*/}"
+done
 for file in usr/lib/lua/luci/controller/dockerman.lua usr/lib/lua/luci/docker.lua usr/lib/lua/luci/i18n/dockerman.zh-cn.lmo; do
     unsquashfs -offset "$root_offset" -cat "$image" "$file" > "build_dir/${file##*/}"
     test -s "build_dir/${file##*/}"
