@@ -65,6 +65,8 @@ unsquashfs -offset "$root_offset" -cat "$image" usr/share/luci/menu.d/luci-proto
     python3 -c 'import json, sys; sys.exit("Duplicate cellular menu: admin/status/modemmanager" if "admin/status/modemmanager" in json.load(sys.stdin) else 0)'
 unsquashfs -offset "$root_offset" -cat "$image" usr/lib/lua/luci/controller/modem.lua |
     grep -F 'entry({"admin", "status", "modemmanager"}, alias("admin", "cellular", "overview"))'
+unsquashfs -offset "$root_offset" -cat "$image" etc/board.d/02_network |
+    grep -F 'ucidef_set_interface "lan" device "eth1" protocol "static" ipaddr "192.168.1.1"'
 for file in usr/lib/lua/luci/controller/dockerman.lua usr/lib/lua/luci/docker.lua usr/lib/lua/luci/i18n/dockerman.zh-cn.lmo; do
     unsquashfs -offset "$root_offset" -cat "$image" "$file" > "build_dir/${file##*/}"
     test -s "build_dir/${file##*/}"

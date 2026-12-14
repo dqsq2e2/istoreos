@@ -10,4 +10,4 @@ Run `bash phx-r3588/build.sh` in a clean Linux checkout with the OpenWrt prerequ
 
 ## Network defaults
 
-LAN uses eth1 and 192.168.88.1, WAN and WAN6 use eth0. The initial 5 GHz SSID is `istoreos` with WPA2 key `12345678`. Change this public default and set a private administrator password before deployment. Keeping settings retains the existing network configuration. SIM 1 corresponds to internal slot 2 and SIM 2 to slot 1. Per-card data remains attached to the same physical SIM position.
+LAN uses eth1 and 192.168.1.1, WAN and WAN6 use eth0. The initial 5 GHz SSID is `istoreos` with WPA2 key `12345678`. Change this public default and set a private administrator password before deployment. Keeping settings retains the existing network configuration. SIM 1 corresponds to internal slot 2 and SIM 2 to slot 1. Per-card data remains attached to the same physical SIM position.
