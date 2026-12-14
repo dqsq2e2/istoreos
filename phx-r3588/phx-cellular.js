@@ -124,7 +124,26 @@ const extra = `
 #phx-cellular .pc-usage{width:100%;border-collapse:collapse;font-size:13px}#phx-cellular .pc-usage td,#phx-cellular .pc-usage th{padding:10px 3px;text-align:right;word-break:normal;border-bottom:1px solid var(--edge)}#phx-cellular .pc-usage :is(td,th):first-child{text-align:left}#phx-cellular .pc-usage tr:nth-child(even){background:var(--tint)}#phx-cellular progress{height:9px;margin:12px 0}#phx-cellular textarea{resize:vertical;line-height:1.55}#phx-cellular .pc-card{overflow-wrap:anywhere}
 
 #phx-cellular{--accent:#087e72;--tint:rgba(12,151,137,.08);--edge:rgba(128,147,160,.24);padding:4px 0 20px}
-#phx-cellular [hidden]{display:none!important}#phx-cellular .pc-title{letter-spacing:.04em;font-size:23px}#phx-cellular .pc-head{border-bottom:1px solid var(--edge);padding:0 0 16px;margin-bottom:20px}
+#phx-cellular [hidden]{display:none!important}#phx-cellular .pc-title{letter-spacing:.04em;font-size:23px}#phx-cellular .pc-head{background:#f1f5f9;color:#172033;border:1px solid rgba(71,85,105,.16);border-radius:10px;padding:12px 16px;margin:0 0 20px;min-height:62px}
+#phx-cellular .pc-head small{color:#475569;opacity:1}
+#phx-cellular .pc-call-route{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+#phx-cellular .pc-forward-grid{grid-template-columns:minmax(0,2fr) minmax(250px,1fr)}
+#phx-cellular .pc-forward .pc-field{margin:0;color:inherit}
+#phx-cellular .pc-forward .pc-stack{gap:14px}
+#phx-cellular .pc-forward .pc-picker{margin:0}
+#phx-cellular .pc-forward .pc-forward-section{padding-top:16px;border-top:1px solid var(--edge)}
+#phx-cellular .pc-forward .pc-forward-address{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+#phx-cellular .pc-forward .pc-forward-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;align-items:end}
+#phx-cellular .pc-forward .pc-forward-header input{font-family:ui-monospace,Consolas,monospace}
+#phx-cellular .pc-forward .pc-forward-value{display:grid;grid-template-columns:minmax(0,1fr) 34px;align-items:center;gap:4px}
+#phx-cellular .pc-forward .pc-forward-header>.cbi-button{min-height:38px}
+#phx-cellular .pc-forward .pc-forward-vars{gap:6px;margin-top:8px}
+#phx-cellular .pc-forward .pc-forward-vars button{min-height:30px;padding:3px 8px!important}
+#phx-cellular .pc-forward details>summary{cursor:pointer;font-weight:600;color:inherit}
+#phx-cellular .pc-forward details[open]>summary{margin-bottom:14px}
+#phx-cellular .pc-forward pre{margin:0}
+@media(max-width:1000px){#phx-cellular .pc-forward-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){#phx-cellular .pc-forward .pc-forward-header{grid-template-columns:minmax(0,1fr) auto}#phx-cellular .pc-forward .pc-forward-header label:first-child{grid-column:1/-1}}
 #phx-cellular .pc-head:before{content:'';width:5px;background:#16af96;border-radius:5px;align-self:stretch}#phx-cellular .pc-title{margin-right:auto}
 #phx-cellular .pc-stack{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}#phx-cellular .pc-grid{align-items:start}#phx-cellular .pc-kpi{position:relative;overflow:hidden;border:1px solid var(--edge);background:linear-gradient(118deg,var(--tint),transparent)}
 #phx-cellular .pc-kpi:before{content:'';position:absolute;width:10px;height:10px;border-radius:50%;top:20px;right:18px;background:var(--edge)}#phx-cellular .pc-kpi:has(.pc-good):before{background:#13aa86;box-shadow:0 0 0 4px var(--tint)}
@@ -234,6 +253,49 @@ function masked(key, raw) {
 	const right = raw.length >= 10 ? 4 : raw.length >= 5 ? 2 : raw.length >= 3 ? 1 : 0;
 	return raw.slice(0, left) + '*'.repeat(Math.min(8, raw.length - left - right)) + raw.slice(raw.length - right);
 }
+function privacyEye(label, setVisible, timeout = 30000) {
+	const eye = E('button', { type: 'button', class: 'pc-eye' });
+	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	svg.setAttribute('viewBox', '0 0 24 24');
+	svg.setAttribute('aria-hidden', 'true');
+	const path = document.createElementNS(svg.namespaceURI, 'path');
+	path.setAttribute('stroke', 'currentColor');
+	path.setAttribute('stroke-width', '1.8');
+	path.setAttribute('stroke-linecap', 'round');
+	path.setAttribute('fill', 'none');
+	svg.append(path);
+	eye.append(svg);
+	let timer;
+	function paint(shown) {
+		eye.title = (shown ? '隐藏' : '显示') + label;
+		eye.setAttribute('aria-label', eye.title);
+		eye.setAttribute('aria-pressed', String(shown));
+		setVisible(shown);
+		path.setAttribute('d', shown
+			? 'M3 3l18 18M10 5.2Q11 5 12 5c6 0 10 7 10 7s-1 2-3 4M6 6.8A20 20 0 0 0 2 12s4 7 10 7q2.6 0 4.8-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2'
+			: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z');
+	}
+	function hide() {
+		clearTimeout(timer);
+		paint(false);
+	}
+	eye.addEventListener('click', () => {
+		if (eye.getAttribute('aria-pressed') === 'true') return hide();
+		paint(true);
+		if (timeout) timer = setTimeout(hide, timeout);
+	});
+	hide();
+	return { eye, hide };
+}
+function privateValue(label, key, raw) {
+	const value = E('span');
+	const { eye, hide } = privacyEye(label, shown => {
+		value.className = shown ? '' : 'pc-mask';
+		value.textContent = shown ? raw : masked(key, raw);
+	});
+	const node = E('span', { class: 'pc-secret' }, [value, eye]);
+	return { node, hide };
+}
 function privateFields() {
 	const rows = new Map();
 	let current = '';
@@ -257,41 +319,9 @@ function privateFields() {
 			const previous = rows.get(key);
 			if (previous?.raw === raw) return previous.node;
 			previous?.hide();
-			const value = E('span'),
-				eye = E('button', { type: 'button', class: 'pc-eye' }),
-				node = div('pc-row', E('span', {}, txt(label)), E('span', { class: 'pc-secret' }, [value, eye]));
-			const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-			svg.setAttribute('viewBox', '0 0 24 24');
-			svg.setAttribute('aria-hidden', 'true');
-			const path = document.createElementNS(svg.namespaceURI, 'path');
-			path.setAttribute('stroke', 'currentColor');
-			path.setAttribute('stroke-width', '1.8');
-			path.setAttribute('stroke-linecap', 'round');
-			path.setAttribute('fill', 'none');
-			svg.append(path);
-			eye.append(svg);
-			let timer;
-			function paint(shown) {
-				eye.title = (shown ? '隐藏' : '显示') + label;
-				eye.setAttribute('aria-label', eye.title);
-				eye.setAttribute('aria-pressed', String(shown));
-				value.className = shown ? '' : 'pc-mask';
-				path.setAttribute('d', shown
-					? 'M3 3l18 18M10 5.2Q11 5 12 5c6 0 10 7 10 7s-1 2-3 4M6 6.8A20 20 0 0 0 2 12s4 7 10 7q2.6 0 4.8-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2'
-					: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z');
-			}
-			function hide() {
-				clearTimeout(timer);
-				value.textContent = masked(key, raw);
-				paint(false);
-			}
-			eye.addEventListener('click', () => {
-				if (eye.getAttribute('aria-pressed') === 'true') return hide();
-				value.textContent = raw;
-				paint(true);
-				timer = setTimeout(hide, 30000);
-			});
-			hide();
+			const secret = privateValue(label, key, raw);
+			const node = div('pc-row', E('span', {}, txt(label)), secret.node);
+			const hide = secret.hide;
 			rows.set(key, { node, hide, raw });
 			return node;
 		};
@@ -565,13 +595,13 @@ function syncSimLabel(sel) {
 	const badge = sel.closest('.pc-picker').querySelector('.pc-sim-current');
 	badge.textContent = sel.selectedOptions[0]?.textContent || '未选择';
 }
-function simControl(sel, label = '查看 / 控制 SIM') {
+function simControl(sel, label = '查看 / 控制 SIM', help = '仅切换查看与操作对象，不切换上网卡') {
 	sel.setAttribute('aria-label', label);
 	const id = 'pc-sim-panel-' + mode;
 	const toggle = E('button', { type: 'button', class: 'pc-sim-toggle', 'aria-controls': id }, [
 		txt(label), E('span', { class: 'pc-sim-current' }), E('span', { class: 'pc-sim-arrow', 'aria-hidden': 'true' }),
 	]);
-	const options = div('pc-sim-options', sel, small('仅切换查看与操作对象，不切换上网卡'));
+	const options = div('pc-sim-options', sel, ...(help ? [small(help)] : []));
 	const panel = E('div', { id, class: 'pc-sim-panel' }, div('pc-sim-clip', options));
 	const picker = div('pc-picker', toggle, panel);
 	function expand(open) {
@@ -927,7 +957,7 @@ function editIMEI(previous, refresh) {
 const listOf = (x) => (Array.isArray(x) ? x : []);
 const tag = (text, good) => div('pc-pill ' + (good ? 'pc-on' : ''), txt(text));
 const note = (s) => div('pc-note', small(s));
-function tabs(entries) {
+function tabs(entries, onChange) {
 	const bar = div('pc-tabs'),
 		panels = div('');
 	const show = (i) => {
@@ -936,6 +966,7 @@ function tabs(entries) {
 			bar.children[n].setAttribute('aria-pressed', n === i ? 'true' : 'false');
 			el.hidden = i !== n;
 		});
+		onChange(i);
 	};
 	entries.forEach(([name, el], i) => {
 		bar.append(E('button', { type: 'button', click: () => show(i) }, txt(name)));
@@ -956,14 +987,17 @@ function forwarding(root, d) {
 			simChoices,
 			String(d.activeSlot || 1),
 		),
-		choose = simControl(profile),
+		choose = simControl(profile, '配置 SIM', ''),
 		panel = div(''),
-		usage = small(''),
 		history = div(''),
-		status = div('pc-flex pc-banner');
+		status = small('');
 	let slot = 0,
 		dirty = false,
-		initial = d;
+		initial = d,
+		maskHeaders = () => {};
+	const readProfile = id => api('forward', { Slot: id, IncludeHeaders: true });
+	document.addEventListener('visibilitychange', () => { if (document.hidden) maskHeaders(); });
+	window.addEventListener('pagehide', () => maskHeaders());
 	const multi = (v, rows = 3, placeholder = '') => {
 		const t = E('textarea', { rows, placeholder, spellcheck: 'false', autocomplete: 'off' });
 		t.value = v || '';
@@ -976,18 +1010,12 @@ function forwarding(root, d) {
 		['sms', '本机短信'],
 		['both', '短信 + Webhook'],
 	];
-	function info() {
-		choose.hidden = mode.value === 'shared';
-		usage.textContent = `${initial.activeSlot ? '当前使用 ' + slotLabel(initial.activeSlot) : '正在读取 SIM 卡信息'}。${mode.value === 'shared' ? '两张卡使用相同的转发设置。' : slot ? '按接收短信的 SIM 卡选择转发规则。' : 'SIM 1 和 SIM 2 分别使用各自的设置。'}`;
-	}
 	function showStatus(x) {
 		initial = x;
-		info();
+		choose.hidden = mode.value === 'shared';
 		const rows = listOf(x.history);
-		status.replaceChildren(
-			tag(x.config.Enabled ? '转发已开启' : '转发已停用', x.config.Enabled),
-			small(x.status || '暂无自动投递'),
-		);
+		status.textContent = x.status || '';
+		status.hidden = !x.status;
 		history.replaceChildren(
 			...rows.map((r) =>
 				row(
@@ -1016,15 +1044,7 @@ function forwarding(root, d) {
 			keyword = input(f.Keyword, '留空匹配全部内容'),
 			blackNum = multi(f.BlockNumbers, 3, '每行一个，最多 64 个'),
 			blackText = multi(f.BlockWords, 3, '每行一个，最多 32 个');
-		const url = input(
-				'',
-				x.hasURL ? '已保存 · ' + x.host + '，留空保留' : 'https://example.com/sms',
-				'password',
-			),
-			token = input('', x.hasToken ? '已保存，留空保留' : '选填 · Bearer 令牌', 'password'),
-			secret = input('', x.hasSecret ? '已保存，留空保留' : '选填 · 钉钉加签密钥', 'password'),
-			headers = multi('', 3, x.hasHeaders ? '已保存，留空保留' : '每行一项，例如 X-Source: PHX'),
-			method = select(
+		const method = select(
 				[
 					['POST', 'POST'],
 					['GET', 'GET'],
@@ -1042,11 +1062,106 @@ function forwarding(root, d) {
 			body = multi(f.Body || (f.Format === 'application/json' ? x.defaultBody : ''), 8),
 			expect = input(f.Expect, '例如 errcode=0 或 ok=true'),
 			timeout = input(f.Timeout || 5, '1 至 120 秒', 'number');
-		const [clear, del] = check(false, '清除已保存的地址及认证信息'),
-			[clearToken, delToken] = check(false, '清除令牌'),
-			[clearHeaders, delHeaders] = check(false, '清除已保存的附加请求头'),
-			[clearSecret, delSecret] = check(false, '清除加签密钥'),
-			[clearMail, delMail] = check(false, '清除邮件密码');
+		function settingChoice(saved, keep, edit = '替换', remove = '删除') {
+			return select([['keep', keep], ['edit', edit], ['remove', remove]], saved ? 'keep' : 'edit');
+		}
+		function credential(name, saved, placeholder, keep = '保留已保存的值', reveal = false) {
+			const entry = input('', placeholder, 'password'),
+				choice = settingChoice(saved, keep),
+				choiceField = field(name, choice),
+				entryField = field(saved ? '新' + name : name, entry);
+			let editable = entryField;
+			if (reveal) {
+				const show = button('显示', () => {
+					const masked = entry.type === 'password';
+					entry.type = masked ? 'text' : 'password';
+					show.textContent = masked ? '隐藏' : '显示';
+				}, 'neutral');
+				show.setAttribute('aria-label', '显示或隐藏输入的地址');
+				editable = div('pc-forward-address', entryField, show);
+			}
+			const syncChoice = (canKeep = true) => {
+				choiceField.hidden = !saved || !canKeep;
+				editable.hidden = saved && canKeep && choice.value !== 'edit';
+			};
+			const node = div('pc-stack', choiceField, editable);
+			choice.onchange = () => {
+				dirty = true;
+				sync();
+				if (choice.value === 'edit') entry.focus();
+			};
+			return {
+				node, entry, choice, syncChoice,
+				value: (required = false) => {
+					if (editable.hidden) return '';
+					if (required && !choiceField.hidden && choice.value === 'edit' && !entry.value.trim())
+						throw Error(`请填写新${name}`);
+					return entry.value;
+				},
+				removed: () => !choiceField.hidden && choice.value === 'remove',
+			};
+		}
+		const url = credential('Webhook 地址', x.hasURL, 'https://example.com/sms',
+				x.host ? '保留 · ' + x.host : '保留已保存的地址', true),
+			token = credential('Bearer 令牌', x.hasToken, '令牌'),
+			secret = credential('钉钉加签密钥', x.hasSecret, '加签密钥'),
+			headerRows = div('pc-stack');
+		const limit = 16, originalHeaders = [], newHeaders = [];
+		let headers = originalHeaders;
+		maskHeaders();
+		maskHeaders = () => [...originalHeaders, ...newHeaders].forEach(row => row.hide());
+		const addHeader = button('添加请求头', () => addHeaderRow(true), 'neutral');
+		function renderHeaders() {
+			headerRows.replaceChildren(...headers.map(row => row.line));
+			addHeader.hidden = headers.length >= limit;
+		}
+		function addHeaderRow(focus = false, key = '', data = '') {
+			if (headers.length >= limit) return;
+			const list = headers, name = input('', 'X-API-Key'), value = input('', '', 'password');
+			name.value = key;
+			value.value = data;
+			name.spellcheck = false;
+			value.spellcheck = false;
+			value.setAttribute('aria-label', '值');
+			const { eye, hide } = privacyEye('请求头值', shown => { value.type = shown ? 'text' : 'password'; }, 0);
+			const remove = button('移除', () => {
+				list.splice(list.indexOf(item), 1);
+				line.remove();
+				addHeader.hidden = false;
+				dirty = true;
+				resetTest();
+				(headers.at(-1)?.name || addHeader).focus();
+			}, 'neutral');
+			remove.setAttribute('aria-label', '移除此请求头');
+			const valueField = div('pc-field', E('span', {}, '值'), div('pc-forward-value', value, eye));
+			const line = div('pc-forward-header', field('名称', name), valueField, remove);
+			const item = { name, value, line, hide };
+			list.push(item);
+			headerRows.append(line);
+			addHeader.hidden = list.length >= limit;
+			if (focus) {
+				dirty = true;
+				name.focus();
+			}
+		}
+		const headerEditor = div('pc-stack', headerRows, flex(addHeader));
+		const requestHeaders = E('section', { class: 'pc-stack pc-forward-section', 'aria-label': '附加请求头' }, [
+			E('strong', {}, '附加请求头'), headerEditor,
+		]);
+		for (const line of (x.headers || '').split(/\r?\n/)) {
+			const colon = line.indexOf(':');
+			if (colon > 0) addHeaderRow(false, line.slice(0, colon), line.slice(colon + 1).trim());
+		}
+		function headerText() {
+			const entries = [];
+			for (const { name, value } of headers) {
+				const key = name.value.trim(), data = value.value.trim();
+				if (!key && !data) continue;
+				if (!key || !data) throw Error('请填写请求头的名称和值');
+				entries.push(`${key}: ${data}`);
+			}
+			return entries.join('\n');
+		}
 		const mailHost = input(f.MailHost, 'smtp.example.com'),
 			mailPort = select(
 				[
@@ -1057,7 +1172,7 @@ function forwarding(root, d) {
 			),
 			mailFrom = input(f.MailFrom, '发件邮箱'),
 			mailTo = input(f.MailTo, '收件邮箱'),
-			mailPass = input('', x.hasMailPass ? '已保存，留空保留' : '邮箱授权码', 'password');
+			mailPass = credential('邮箱授权码', x.hasMailPass, '邮箱授权码');
 		const preset = select([
 				['', '自定义'],
 				['json', 'JSON Webhook'],
@@ -1068,8 +1183,10 @@ function forwarding(root, d) {
 				['wecom', '企业微信'],
 				['dingtalk', '钉钉 Webhook'],
 			]),
-			preview = E('pre', { 'aria-live': 'polite' }),
+			preview = E('pre', { 'aria-live': 'polite', hidden: true }),
 			result = div('pc-note');
+		result.setAttribute('aria-live', 'polite');
+		result.hidden = true;
 		function applyPreset(name) {
 			if (!name) return;
 			const title = lang.value === 'zh' ? '短信 {from}' : 'SMS {from}',
@@ -1120,11 +1237,10 @@ function forwarding(root, d) {
 			};
 			const [addr, data, rule] = presets[name];
 			if (addr) {
-				url.value = addr;
-				url.type = 'text';
-				token.value = headers.value = secret.value = '';
-				clear.checked = false;
-				url.disabled = false;
+				url.choice.value = 'edit';
+				url.entry.value = addr;
+				token.entry.value = secret.entry.value = '';
+				token.choice.value = secret.choice.value = 'keep';
 			}
 			method.value = 'POST';
 			format.value = typeof data === 'string' ? 'application/x-www-form-urlencoded' : 'application/json';
@@ -1133,7 +1249,7 @@ function forwarding(root, d) {
 			dirty = true;
 			sync();
 		}
-		const varBar = flex(
+		const varBar = div('pc-flex pc-forward-vars',
 			...[
 				['from', '发送号码'],
 				['text', '短信正文'],
@@ -1146,12 +1262,11 @@ function forwarding(root, d) {
 				const b = button(
 					'{' + key + '}',
 					() => {
-						const field = method.value === 'GET' ? url : body;
-						if (field === url) url.type = 'text';
+						const field = method.value === 'GET' ? url.entry : body;
 						field.focus();
 						field.setRangeText('{' + key + '}', field.selectionStart, field.selectionEnd, 'end');
 						dirty = true;
-						preview.textContent = '';
+						resetTest();
 					},
 					'neutral',
 				);
@@ -1159,50 +1274,28 @@ function forwarding(root, d) {
 				return b;
 			}),
 		);
-		const payload = div('', field('正文格式', format), field('正文模板', body)),
-			out = div('', field('短信接收号码', target), note('通过当前卡发送，可能产生短信费用。')),
-			advanced = E('details', {}, [
-				E('summary', {}, '认证、请求头和成功条件'),
-				field('认证令牌', token),
-				delToken,
-				field('附加请求头', headers),
-				delHeaders,
-				field('成功响应条件', expect),
-				note('留空接受 HTTP 2xx。填写 errcode=0 时还会核对 JSON 顶层字段。'),
-				del,
-			]),
-			ding = div('', field('加签密钥', secret), delSecret),
-			hook = div(
-				'',
-				field('填入推送预设', preset),
-				field('Webhook 地址', url),
-				flex(
-					button(
-						'显示 / 隐藏输入地址',
-						() => (url.type = url.type === 'password' ? 'text' : 'password'),
-						'neutral',
-					),
-				),
-				note('支持 HTTPS 和内网 IP 的 HTTP。使用预设后请替换示例密钥。更改地址时需重新填写认证信息。'),
-				field('请求方法', method),
+		const getVars = div(''), postVars = div(''),
+			payload = div('pc-forward-section', field('正文模板', body), postVars),
+			formatField = field('正文格式', format),
+			out = card('短信接收号码', field('收件号码', target)),
+			timeoutField = field('超时（秒）', timeout),
+			hookAuth = div('pc-stack', token.node, secret.node),
+			hook = card('Webhook 请求', div('pc-stack',
+				div('pc-form', field('推送预设', preset), field('请求方法', method), formatField),
+				div('', url.node, getVars),
 				payload,
-				varBar,
-				note(
-					'点击变量插入。{from} 号码、{text} 原文、{time} 时间、{sim} SIM 卡、{device} 备注、{kind} 类型。JSON 变量放在双引号内。GET 只发送地址参数。',
-				),
-				ding,
-				advanced,
-			),
-			mail = div(
-				'',
+				requestHeaders,
+				E('details', { class: 'pc-forward-section' }, [
+					E('summary', {}, '认证与响应'),
+					div('pc-stack', hookAuth, field('成功响应条件', expect)),
+				]),
+			)),
+			mail = card('邮件服务器', div('pc-stack',
 				div('pc-form', field('SMTP 服务器', mailHost), field('端口', mailPort)),
-				field('发件邮箱', mailFrom),
-				field('收件邮箱', mailTo),
-				field('授权码 / 密码', mailPass),
-				delMail,
-			),
-			timeoutField = field('请求超时（秒）', timeout);
-		function draft() {
+				div('pc-form', field('发件邮箱', mailFrom), field('收件邮箱', mailTo)),
+				mailPass.node,
+			));
+		function draft(previewOnly = false) {
 			if (
 				timeout.value === '' ||
 				+timeout.value < 1 ||
@@ -1210,6 +1303,8 @@ function forwarding(root, d) {
 				!Number.isInteger(+timeout.value)
 			)
 				throw Error('请求超时应为 1 至 120 秒');
+			const webhook = !previewOnly && !hook.hidden && !url.removed();
+			const headerDraft = webhook ? headerText() : '';
 			return {
 				Slot: slot,
 				Independent: mode.value === 'split',
@@ -1223,45 +1318,47 @@ function forwarding(root, d) {
 					Target: target.value.trim(),
 					BlockNumbers: blackNum.value.trim(),
 					BlockWords: blackText.value.trim(),
-					URL: url.value.trim(),
-					Token: token.value.trim(),
-					Secret: secret.value.trim(),
-					Headers: headers.value.trim(),
+					URL: url.value(webhook).trim(),
+					Token: token.value(webhook).trim(),
+					Secret: secret.value(webhook && !secret.node.hidden).trim(),
+					Headers: headerDraft,
 					Body: body.value,
 					Format: format.value,
 					Method: method.value,
 					Expect: expect.value.trim(),
 					Timeout: Number(timeout.value),
-					Clear: clear.checked,
-					ClearToken: clearToken.checked,
-					ClearHeaders: clearHeaders.checked,
-					ClearSecret: clearSecret.checked,
+					Clear: url.removed(),
+					ClearToken: token.removed(),
+					ClearHeaders: webhook && !headerDraft && typeof x.headers === 'string',
+					ClearSecret: secret.removed(),
 					MailHost: mailHost.value.trim(),
 					MailPort: Number(mailPort.value),
 					MailFrom: mailFrom.value.trim(),
 					MailTo: mailTo.value.trim(),
-					MailPass: mailPass.value,
-					ClearMail: clearMail.checked,
+					MailPass: mailPass.value(!previewOnly && !mail.hidden),
+					ClearMail: mailPass.removed(),
 				},
 			};
 		}
 		const checkBody = button(
 				'预览请求体',
 				async () => {
-					preview.textContent = (await api('previewForward', draft())).body || '无请求体';
+					preview.textContent = (await api('previewForward', draft(true))).body || '无请求体';
+					preview.hidden = false;
 				},
 				'neutral',
 			),
 			test = button(
-				'发送测试消息',
+				'发送测试',
 				async () => {
-					const dest = channel.value === 'smtp' ? mailTo.value : url.value ? new URL(url.value).host : x.host;
+					const config = draft();
+					const dest = channel.value === 'smtp' ? mailTo.value : url.value() || (!url.removed() && x.hasURL);
 					if (!dest) throw Error('请填写接收地址');
-					if (!confirm(`向 ${dest} 发送一条模拟消息？使用当前编辑内容，不保存设置，不读取或发送手机短信。`))
-						return;
+					result.className = 'pc-note';
+					result.hidden = false;
 					result.textContent = '正在发送…';
 					try {
-						let v = await api('testForward', draft());
+						let v = await api('testForward', config);
 						while (v.pending && root.isConnected) {
 							await new Promise((resolve) => setTimeout(resolve, 1200));
 							v = await api('forwardTestStatus', { Value: v.pending });
@@ -1271,91 +1368,93 @@ function forwarding(root, d) {
 						result.className = 'pc-note ' + (v.success ? 'pc-good' : 'pc-error');
 						await refresh();
 					} catch (e) {
-						result.textContent = '测试未完成';
-						throw e;
+						result.textContent = e.message;
+						result.className = 'pc-note pc-error';
 					}
 				},
 				'neutral',
 			);
+		const testCard = card('测试发送', div('pc-stack', flex(test, checkBody), preview, result)),
+			template = E('details', { class: 'pc-forward-section' }, [
+				E('summary', {}, '消息模板'),
+				div('pc-form', field('模板语言', lang), field('设备备注', device)),
+			]);
+		function resetTest() {
+			preview.hidden = result.hidden = true;
+		}
 		function sync() {
-			const ch = channel.value;
+			const ch = channel.value,
+				get = method.value === 'GET',
+				varTarget = get ? getVars : postVars;
+			url.syncChoice();
+			const keepingURL = !url.value().trim() && !url.removed(),
+				mailScope = mailHost.value.trim() === f.MailHost && mailFrom.value.trim() === f.MailFrom;
+			token.syncChoice(keepingURL);
+			secret.syncChoice(keepingURL);
+			mailPass.syncChoice(mailScope);
+			hookAuth.hidden = requestHeaders.hidden = url.removed();
+			const nextHeaders = keepingURL ? originalHeaders : newHeaders;
+			if (headers !== nextHeaders) {
+				maskHeaders();
+				headers = nextHeaders;
+				renderHeaders();
+			}
+			secret.node.hidden = ch !== 'dingtalk';
 			hook.hidden = ch === 'sms' || ch === 'smtp';
 			out.hidden = !['sms', 'both'].includes(ch);
 			mail.hidden = ch !== 'smtp';
-			ding.hidden = ch !== 'dingtalk';
-			payload.hidden = method.value === 'GET';
-			test.hidden = timeoutField.hidden = ch === 'sms';
+			formatField.hidden = payload.hidden = get;
+			getVars.hidden = !get || (x.hasURL && url.choice.value !== 'edit');
+			if (varBar.parentElement !== varTarget) varTarget.append(varBar);
+			template.hidden = testCard.hidden = timeoutField.hidden = ch === 'sms';
 			checkBody.hidden = hook.hidden || payload.hidden;
-			del.hidden = !x.hasURL;
-			delHeaders.hidden = !x.hasHeaders;
-			delToken.hidden = !x.hasToken;
-			delSecret.hidden = !x.hasSecret;
-			delMail.hidden = !x.hasMailPass;
-			url.disabled = clear.checked;
-			headers.disabled = clear.checked || clearHeaders.checked;
-			token.disabled = clear.checked || clearToken.checked;
-			secret.disabled = clear.checked || clearSecret.checked;
-			mailPass.disabled = clearMail.checked;
-			preview.textContent = '';
-			result.textContent = '';
+			resetTest();
 		}
 		channel.onchange = () => {
-			if (channel.value === 'dingtalk' && !x.hasURL && !url.value) {
+			if (channel.value === 'dingtalk' && !x.hasURL && !url.value()) {
 				preset.value = 'dingtalk';
 				applyPreset('dingtalk');
 			}
 			sync();
 		};
 		preset.onchange = () => applyPreset(preset.value);
-		method.onchange =
-			clear.onchange =
-			clearHeaders.onchange =
-			clearToken.onchange =
-			clearSecret.onchange =
-			clearMail.onchange =
-				sync;
+		method.onchange = sync;
+		url.entry.oninput = mailHost.oninput = mailFrom.oninput = sync;
 		const save = button('保存设置', async () => {
-			if (on.checked && !confirm('启用转发后，新短信可能包含验证码等隐私信息。确定保存？')) return;
 			await api('saveForward', draft());
 			dirty = false;
-			draw(await api('forward', { Slot: slot }));
+			draw(await readProfile(slot));
 			notice('转发设置已保存');
 		});
 		panel.replaceChildren(
 			div(
-				'pc-grid',
-				card(
-					'短信转发',
-					status,
-					enable,
-					div('pc-form', field('转发方式', channel), field('模板语言', lang)),
-					field('设备备注', device),
-					hook,
-					mail,
-					timeoutField,
-					out,
+				'pc-grid pc-forward-grid',
+				div('pc-stack',
+					card('转发设置', div('pc-stack',
+						enable,
+						div('pc-form', field('转发方式', channel), timeoutField),
+						template,
+					)),
+					hook, mail, out,
 				),
 				div(
 					'pc-stack',
-					card(
-						'匹配条件与黑名单',
-						field('来源号码', sender),
-						field('内容包含', keyword),
-						field('号码黑名单', blackNum),
-						field('关键词黑名单', blackText),
-						note('只转发符合全部条件的新短信，命中黑名单时跳过。'),
-					),
-					card(
-						'测试与状态',
-						note('使用模拟内容，不会发出手机短信。测试不会保存设置。'),
-						flex(checkBody, test, button('刷新状态', refresh, 'neutral')),
-						preview,
-						result,
-					),
+					testCard,
+					E('details', { class: 'cbi-section pc-card' }, [
+						E('summary', {}, '筛选规则'),
+						div('pc-stack',
+							field('来源号码', sender), field('内容包含', keyword),
+							field('号码黑名单', blackNum), field('关键词黑名单', blackText),
+						),
+					]),
 				),
 			),
 			div('pc-footer', save),
 		);
+		panel.oninput = () => {
+			dirty = true;
+			resetTest();
+		};
 		sync();
 		showStatus(x);
 	}
@@ -1365,46 +1464,46 @@ function forwarding(root, d) {
 		if (slot === id) showStatus(x);
 	}
 	async function switchProfile(next) {
-		if (dirty && !confirm('放弃当前配置的未保存修改？')) {
+		const restore = () => {
 			profile.value = String(slot || initial.activeSlot || 1);
-			mode.value = initial.independent ? 'split' : 'shared';
+			mode.value = slot ? 'split' : 'shared';
+			choose.hidden = !slot;
+			syncSimLabel(profile);
+		};
+		if (dirty && !confirm('放弃当前配置的未保存修改？')) {
+			restore();
 			return;
 		}
 		try {
 			profile.disabled = mode.disabled = true;
-			const x = await api('forward', { Slot: next });
+			const x = await readProfile(next);
 			slot = next;
-			profile.value = String(slot || initial.activeSlot || 1);
+			restore();
 			dirty = false;
 			draw(x);
 		} catch (e) {
-			profile.value = String(slot || initial.activeSlot || 1);
-			mode.value = initial.independent ? 'split' : 'shared';
+			restore();
 			notice(e.message, true);
-		} finally {profile.disabled = mode.disabled = false; syncSimLabel(profile);}
+		} finally {profile.disabled = mode.disabled = false;}
 	}
 	mode.onchange = () => switchProfile(mode.value === 'split' ? initial.activeSlot || 1 : 0);
 	profile.onchange = () => switchProfile(Number(profile.value));
-	panel.oninput = () => {
-		dirty = true;
-	};
+	root.classList.add('pc-forward');
 	root.append(
-		choose, card('转发配置', field('配置模式', mode), usage),
+		div('cbi-section pc-card pc-stack', field('配置范围', mode), choose),
 		panel,
 		card(
-			'最近投递记录',
-			small('仅保留本次运行最近 30 条结果，不保存短信原文、号码或请求地址。'),
-			history,
-			button(
+			'投递记录', history,
+			div('pc-flex pc-between', status, button(
 				'清空投递记录',
 				async () => {
-					if (confirm('清空本次运行的投递记录？')) {
+					if (confirm('清空投递记录？')) {
 						await api('clearDeliveries');
 						await refresh();
 					}
 				},
 				'remove',
-			),
+			)),
 		),
 	);
 	draw(d);
@@ -1413,6 +1512,112 @@ function forwarding(root, d) {
 		if (root.isConnected && !document.hidden) await refresh();
 	}, 10);
 }
+function callNotifyPanel(root, x) {
+	const f = x.config, [enabled, toggle] = check(f.Enabled, '启用呼叫通知');
+	const interval = input(f.Interval, '', 'number'), timeout = input(f.Timeout, '', 'number');
+	const url = input('', 'https://example.com/calls', 'password');
+	url.value = f.URL || '';
+	url.setAttribute('aria-label', 'Webhook 地址');
+	const urlEye = privacyEye('Webhook 地址', show => { url.type = show ? 'text' : 'password'; }, 0);
+	const method = select([['POST', 'POST'], ['GET', 'GET']], f.Method);
+	const format = select([['application/json', 'JSON'], ['text/plain', '纯文本'], ['application/x-www-form-urlencoded', '表单']], f.Format);
+	const body = E('textarea', { rows: 8, spellcheck: 'false' });
+	body.value = f.Body || (f.Format === 'application/json' ? x.defaultBody : '');
+	const expect = input(f.Expect, '例如 code=0');
+	const headers = div('pc-stack'), rows = [];
+	const add = button('添加请求头', () => makeRow('', '', true), 'neutral');
+	function makeRow(key, data, focus) {
+		const name = input(key, 'X-API-Key'), value = input('', '', 'password');
+		value.value = data;
+		name.spellcheck = value.spellcheck = false;
+		value.setAttribute('aria-label', '值');
+		const { eye, hide } = privacyEye('请求头值', show => { value.type = show ? 'text' : 'password'; }, 0);
+		const remove = button('移除', () => {
+			hide();
+			rows.splice(rows.indexOf(row), 1);
+			line.remove();
+			status.hidden = true;
+			add.hidden = false;
+			(rows.at(-1)?.name || add).focus();
+		}, 'neutral');
+		remove.setAttribute('aria-label', '移除此请求头');
+		const line = div('pc-forward-header', field('名称', name),
+			div('pc-field', E('span', {}, '值'), div('pc-forward-value', value, eye)), remove);
+		const row = { name, value, hide };
+		rows.push(row);
+		headers.append(line);
+		add.hidden = rows.length >= 16;
+		if (focus) name.focus();
+	}
+	for (const line of (f.Headers || '').split(/\r?\n/)) {
+		const colon = line.indexOf(':');
+		if (colon > 0) makeRow(line.slice(0, colon), line.slice(colon + 1).trim(), false);
+	}
+	const preview = E('pre', { hidden: true }), status = div('pc-note');
+	status.hidden = true;
+	const payload = div('pc-stack', field('正文格式', format), field('请求体', body));
+	const variables = div('pc-flex pc-forward-vars', ...[
+		['from', '主叫'], ['to', '被叫'], ['number', '号码'], ['extension', '分机'],
+		['direction', '方向'], ['target', '路由目标'], ['time', '通知时间'], ['started', '开始时间'],
+		['elapsed', '已等待秒数'], ['id', '通话 ID'], ['event', '事件'], ['device', '设备'],
+	].map(([key, name]) => button(`${name} {${key}}`, () => {
+		const editor = method.value === 'GET' ? url : body;
+		editor.focus();
+		editor.setRangeText(`{${key}}`, editor.selectionStart, editor.selectionEnd, 'end');
+		preview.hidden = status.hidden = true;
+	}, 'neutral')));
+	const previewButton = button('预览请求体', async () => {
+		preview.textContent = (await api('previewCallNotify', draft())).body || '无请求体';
+		preview.hidden = false;
+	}, 'neutral');
+	function draft() {
+		const seconds = (el, max, label) => {
+			const n = Number(el.value);
+			if (!Number.isInteger(n) || n < 1 || n > max) throw Error(`${label}须为 1 至 ${max} 秒`);
+			return n;
+		};
+		const entries = [];
+		for (const {name, value} of rows) {
+			const k = name.value.trim(), v = value.value.trim();
+			if (!k && !v) continue;
+			if (!k || !v) throw Error('请填写请求头的名称和值');
+			entries.push(`${k}: ${v}`);
+		}
+		return { CallNotify: { Enabled: enabled.checked, Interval: seconds(interval, 120, '通知间隔'),
+			Timeout: seconds(timeout, 30, '请求超时'), URL: url.value.trim(), Method: method.value, Format: format.value,
+			Body: body.value, Headers: entries.join('\n'), Expect: expect.value.trim() } };
+	}
+	const sync = () => {
+		previewButton.hidden = payload.hidden = method.value === 'GET';
+		preview.hidden = status.hidden = true;
+	};
+	format.onchange = () => {
+		if (!body.value || body.value === x.defaultBody) body.value = format.value === 'application/json' ? x.defaultBody : '';
+	};
+	method.onchange = sync;
+	sync();
+	const hideSecrets = () => { urlEye.hide(); rows.forEach(row => row.hide()); };
+	root.replaceChildren(div('pc-forward', card('呼叫通知', div('pc-stack', toggle,
+		div('pc-form', field('通知间隔（秒）', interval), field('请求超时（秒）', timeout)),
+		div('pc-field', E('span', {}, 'Webhook 地址'), div('pc-forward-value', url, urlEye.eye)),
+		div('pc-form', field('请求方法', method), field('成功响应条件', expect)), payload, variables,
+		div('pc-stack pc-forward-section', E('strong', {}, '附加请求头'), headers, flex(add)),
+		flex(button('保存设置', async () => { await api('saveCallNotify', draft()); hideSecrets(); notice('呼叫通知已保存'); }),
+			previewButton,
+			button('测试发送', async () => {
+				status.hidden = true;
+				const r = await api('testCallNotify', draft());
+				status.textContent = r.result;
+				status.className = 'pc-note ' + (r.success ? 'pc-good' : 'pc-error');
+				status.hidden = false;
+			}, 'neutral')), preview, status))));
+	root.addEventListener('input', event => {
+		event.stopPropagation();
+		preview.hidden = status.hidden = true;
+	});
+	return hideSecrets;
+}
+
 function sipPage(root, d) {
 	const s = d.config,
 		users = listOf(s.Users),
@@ -1442,10 +1647,32 @@ function sipPage(root, d) {
 		dialFrom = select([]),
 		dialNumber = input('', '输入电话号码或分机号', 'tel'),
 		dialOut = div('pc-note'),
-		historyBox = div('');
+		historyBox = div(''),
+		historyWarning = div('pc-note pc-error'),
+		historyPosition = small('');
 	allow.value = s.Allow || '';
 	deny.value = s.Deny || '';
-	let lastHistory = '';
+	let lastHistory = '', historyPage = 0, historyRevision = 0, historyChanging = false;
+	let historySecrets = [];
+	const changeHistory = async (page, clear = false) => {
+		if (historyChanging) return;
+		if (clear && !confirm('清空全部通话记录？此操作无法撤销。')) return;
+		historyChanging = true;
+		historyRevision++;
+		try {
+			if (clear) await api('clearCalls', { Confirm: 'clear' });
+			updateState(await api('sip', { Index: page }));
+		} finally {
+			historyChanging = false;
+		}
+	};
+	const historyPrev = button('上一页', () => changeHistory(historyPage - 1), 'neutral'),
+		historyNext = button('下一页', () => changeHistory(historyPage + 1), 'neutral'),
+		historyClear = button('清空记录', () => changeHistory(0, true), 'remove'),
+		historyNav = flex(historyPrev, historyPosition, historyNext);
+	const hideHistory = () => historySecrets.forEach((secret) => secret.hide());
+	window.addEventListener('pagehide', hideHistory);
+	document.addEventListener('visibilitychange', () => { if (document.hidden) hideHistory(); });
 	let selected = s.Gateway || '';
 	const method = select(
 		[
@@ -1680,27 +1907,38 @@ function sipPage(root, d) {
 		d = x;
 		const online = x.online || {};
 		const records = listOf(x.history),
+			pages = x.historyPages || 1,
 			key = JSON.stringify(records);
+		historyPage = x.historyPage || 0;
+		historyWarning.textContent = x.historyWarning || '';
+		historyWarning.hidden = !x.historyWarning;
+		historyClear.hidden = !records.length && !x.historyWarning;
+		historyNav.hidden = pages < 2;
+		historyPrev.hidden = historyPage === 0;
+		historyNext.hidden = historyPage + 1 >= pages;
+		historyPosition.textContent = `${historyPage + 1} / ${pages}`;
 		if (lastHistory !== key) {
 			lastHistory = key;
+			hideHistory();
+			historySecrets = [];
 			historyBox.replaceChildren(
 				...records.map((c) => {
 					const duration = Math.floor(c.Seconds / 60) + ' 分 ' + (c.Seconds % 60) + ' 秒';
+					const incoming = c.Direction === '来电';
+					const secret = c.Number && privateValue(incoming ? '来电号码' : '被叫号码', 'phone', c.Number);
+					if (secret) historySecrets.push(secret);
+					const number = secret ? secret.node : E('span', {}, txt('未知号码'));
+					const extension = E('span', {}, txt(c.Extension || '未分配'));
+					const arrow = E('span', { 'aria-hidden': 'true' }, txt('→'));
 					return div(
 						'pc-item',
 						div(
 							'pc-flex pc-between',
 							flex(
 								tag(c.Direction, c.Result === '已接通'),
-								E(
-									'strong',
-									{},
-									txt(
-										c.Direction === '来电'
-											? `${c.Number} → ${c.Extension || '未分配'}`
-											: `${c.Extension} → ${c.Number}`,
-									),
-								),
+								E('strong', { class: 'pc-call-route' }, incoming
+									? [number, arrow, extension]
+									: [extension, arrow, number]),
 							),
 							small(new Date(c.Time * 1000).toLocaleString('zh-CN')),
 						),
@@ -1861,14 +2099,6 @@ function sipPage(root, d) {
 		div('pc-stack', card('蜂窝来电', policy), test),
 		div('pc-stack', outbound, dialTest),
 	);
-	const sections = tabs([
-		['服务与分机', basics],
-		['呼叫规则', routes],
-		[
-			'通话记录',
-			card('最近通话', small('保留最近 50 条记录，外线号码已隐藏部分数字。重启服务后清空。'), historyBox),
-		],
-	]);
 	function sync() {
 		dialTimeout.parentElement.hidden = outPolicy.value === 'off';
 		allowField.hidden = outPolicy.value !== 'allow';
@@ -1902,7 +2132,7 @@ function sipPage(root, d) {
 		)
 			throw Error('外呼等待时间为 5 至 90 秒');
 		await api('saveSip', { SIP: draft() });
-		const next = await api('sip');
+		const next = await api('sip', { Index: historyPage });
 		dirty = false;
 		users.forEach((x) => {
 			x.Password = '';
@@ -1913,7 +2143,29 @@ function sipPage(root, d) {
 		updateState(next);
 		notice('SIP 设置已保存');
 	});
-	root.append(serverState, sections, div('pc-footer', small('服务、分机和呼叫规则统一保存'), save));
+	const footer = div('pc-footer', save);
+	const notifyPanel = div('');
+	let notifyLoading = false, hideNotifySecrets;
+	async function showNotify() {
+		if (hideNotifySecrets || notifyLoading) return;
+		notifyLoading = true;
+		notifyPanel.replaceChildren(note('正在读取设置…'));
+		try { hideNotifySecrets = callNotifyPanel(notifyPanel, await api('callNotify')); }
+		catch (e) { notifyPanel.replaceChildren(note(e.message), button('重试', showNotify, 'neutral')); }
+		finally { notifyLoading = false; }
+	}
+	const sections = tabs([
+		['服务与分机', basics],
+		['呼叫规则', routes],
+		['呼叫通知', notifyPanel],
+		['通话记录', card('最近通话', historyWarning, historyBox, div('pc-flex pc-between', historyNav, historyClear))],
+	], index => {
+		footer.hidden = index >= 2;
+		if (index !== 3) hideHistory();
+		if (index === 2) showNotify();
+		else hideNotifySecrets?.();
+	});
+	root.append(serverState, sections, footer);
 	root.addEventListener('input', (event) => {
 		if (![testNumber, dialFrom, dialNumber].includes(event.target)) dirty = true;
 		if (event.target !== testNumber) dialOut.textContent = '';
@@ -1921,9 +2173,11 @@ function sipPage(root, d) {
 		testOut.textContent = '';
 	});
 	poll.add(async () => {
-		if (!root.isConnected) return;
+		if (!root.isConnected || historyChanging) return;
 		try {
-			const next = await api('sip');
+			const revision = historyRevision;
+			const next = await api('sip', { Index: historyPage });
+			if (revision !== historyRevision) return;
 			const changed = JSON.stringify(next.endpoints) !== JSON.stringify(d.endpoints);
 			updateState(next);
 			if (changed) updateEndpoints();
@@ -2119,7 +2373,7 @@ function traffic(root, d) {
 async function renderTool(root) {
 	if (mode === 'sms') return messages(root);
 	const renderers = { sip: sipPage, traffic, data: mobileData, forward: forwarding, radio, terminal };
-	const d = await api(mode === 'terminal' ? 'queries' : mode);
+	const d = await api(mode === 'terminal' ? 'queries' : mode, mode === 'forward' ? { IncludeHeaders: true } : {});
 	if (mode === 'terminal' && !d.activeSlot) return terminal(root,d);
 	if (mode === 'terminal') return activeOnly(root, d.activeSlot, el => terminal(el,d));
 	renderers[mode](root, d);

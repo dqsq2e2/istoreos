@@ -32,6 +32,7 @@ func internalCall(ctx context.Context, dg *diago.Diago, reg *registrar, d *diago
 	stop := context.AfterFunc(d.Context(), end)
 	defer stop()
 	ring, cancel := context.WithTimeout(call, time.Duration(timeout)*time.Second)
+	notifyRinging(ring, ringEvent{direction: "internal", from: from, to: num, number: num, extension: from, target: num})
 	peer := fork(ring, dg, reg, num, from, true)
 	cancel()
 	if peer.d == nil {

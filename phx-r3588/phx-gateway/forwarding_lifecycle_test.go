@@ -1,11 +1,47 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
 )
+
+func TestForwardHeaderEditing(t *testing.T) {
+	oldDir, oldCfg, oldSeen := dir, cfg, seen
+	t.Cleanup(func() { dir, cfg, seen = oldDir, oldCfg, oldSeen })
+	dir = t.TempDir()
+	const original = "X-Api-Key: test:value\nX-Source: board"
+	cfg = Config{Forward: Forward{Channel: "webhook", URL: "https://example.invalid/key", Headers: original, Secret: "signing-fixture"}}
+	cfg.Slots[0].Headers = "X-Api-Key: sim-only"
+	seen = map[string]bool{}
+	read := func(slot int, include bool) reply {
+		t.Helper()
+		out, err := handle(Request{Op: "forward", Slot: slot, IncludeHeaders: include})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if read(0, false)["headers"] != nil || read(0, true)["headers"] != original || read(1, true)["headers"] != cfg.Slots[0].Headers {
+		t.Fatal("header readback or profile scoping")
+	}
+	out, err := json.Marshal(read(0, true))
+	if err != nil || strings.Contains(string(out), cfg.Forward.URL) || strings.Contains(string(out), cfg.Forward.Secret) {
+		t.Fatal("unrelated credential returned")
+	}
+	for _, want := range []string{"X-Api-Key: new:value\nX-Source: board", "X-Source: board", ""} {
+		_, err := handle(Request{Op: "saveForward", Forward: Forward{Channel: "webhook", Headers: want, ClearHeaders: want == ""}})
+		if err != nil || read(0, true)["headers"] != want {
+			t.Fatal("header save/readback", err)
+		}
+		var disk Config
+		if err := load("settings", &disk); err != nil || disk.Forward.Headers != want || disk.Slots[0].Headers != cfg.Slots[0].Headers {
+			t.Fatal("stored header mismatch", err)
+		}
+	}
+}
 
 // Run against a synthetic SIM and an isolated command path. No modem or network is used.
 func TestSIMForwardingLifecycle(t *testing.T) {

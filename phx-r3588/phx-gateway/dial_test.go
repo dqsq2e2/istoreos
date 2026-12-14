@@ -44,15 +44,50 @@ func TestDialRules(t *testing.T) {
 	}
 }
 func TestRecentCalls(t *testing.T) {
+	isolateCallHistory(t)
 	for i := 0; i < 52; i++ {
 		c := newCall("呼出", fmt.Sprint(i), "13900001234")
 		c.blocked("匹配黑名单 13900001234")
 		c.finish()
 	}
-	rows := recentCalls()
-	if len(rows) != 50 || rows[0].Extension != "51" || rows[0].Number != "***1234" || strings.Contains(rows[0].Result, "139") {
-		t.Fatal(rows[0])
+	rows, page, pages, warning := recentCalls(0)
+	if len(rows) != callPageSize || page != 0 || pages != 3 || warning != "" ||
+		rows[0].Extension != "51" || rows[0].Number != "13900001234" || strings.Contains(rows[0].Result, "139") {
+		t.Fatal(rows, page, pages, warning)
 	}
+	for _, number := range []string{"+8613800138000", "1234"} {
+		inbound := newCall("来电", "", number)
+		inbound.finish()
+		loadCallHistory()
+		rows, _, _, _ := recentCalls(0)
+		if got := rows[0].Number; got != number {
+			t.Fatalf("incoming caller ID = %q, want %q", got, number)
+		}
+	}
+	rows, page, pages, _ = recentCalls(90)
+	if len(rows) != 4 || page != 2 || pages != 3 || rows[3].Extension != "0" {
+		t.Fatal("oldest entries lost", rows, page, pages)
+	}
+	if _, err := handle(Request{Op: "clearCalls"}); err == nil {
+		t.Fatal("clear accepted without confirmation")
+	}
+	if _, err := handle(Request{Op: "clearCalls", Confirm: "clear"}); err != nil {
+		t.Fatal(err)
+	}
+	loadCallHistory()
+	if rows, _, _, _ := recentCalls(0); len(rows) != 0 {
+		t.Fatal("cleared entries returned", rows)
+	}
+}
+func isolateCallHistory(t *testing.T) {
+	t.Helper()
+	old := dir
+	dir = t.TempDir()
+	loadCallHistory()
+	t.Cleanup(func() {
+		dir = old
+		loadCallHistory()
+	})
 }
 func TestCounters(t *testing.T) {
 	eps := []Endpoint{{Network: "wan", Device: "eth1"}, {Network: "wwan_6", Device: "rmnet0"}, {Network: "wwan_4", Device: "rmnet0"}}
@@ -97,6 +132,7 @@ func TestKeys(t *testing.T) {
 	}
 }
 func TestTwoExtensions(t *testing.T) {
+	isolateCallHistory(t)
 	const ip = "127.0.0.1"
 	const pass = "local-fixture-123"
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

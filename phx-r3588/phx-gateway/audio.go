@@ -73,7 +73,7 @@ func (l *Line) close() {
 		}
 	}
 }
-func openLine(parent context.Context, id, num string, wait int) (*Line, error) {
+func openLine(parent context.Context, id, num string, wait int, dialing func() context.CancelFunc) (*Line, error) {
 	f, e := lock(stage + "/line.lock")
 	if e != nil {
 		return nil, e
@@ -172,6 +172,14 @@ func openLine(parent context.Context, id, num string, wait int) (*Line, error) {
 		l.owned = true
 		_, e = at("ATD" + num + ";")
 	}
+	if e != nil {
+		return nil, e
+	}
+	stopRinging := func() {}
+	if id == "" && dialing != nil {
+		stopRinging = dialing()
+	}
+	defer stopRinging()
 	if wait == 0 {
 		wait = 45
 	}
@@ -187,6 +195,7 @@ func openLine(parent context.Context, id, num string, wait int) (*Line, error) {
 		if l.owns(c) {
 			l.id = c.id
 			if c.state == "0" {
+				stopRinging()
 				break
 			}
 		} else if c.id != "" || j > 5 {

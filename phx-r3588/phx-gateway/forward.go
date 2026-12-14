@@ -122,15 +122,20 @@ func prepareForward(f, old Forward) (Forward, error) {
 		}
 	}
 	if f.Enabled && f.Channel != "sms" && f.Channel != "smtp" || f.URL != "" {
-		u, e := url.Parse(f.URL)
-		if e != nil || u.Hostname() == "" || strings.ContainsAny(u.Host, "{}") || strings.ContainsAny(f.URL, "\r\n ") || u.User != nil || u.Fragment != "" || !(u.Scheme == "https" || u.Scheme == "http") {
-			return f, errors.New("请输入 HTTPS 地址或内网 HTTP 地址")
-		}
-		if u.Scheme == "http" && !net.ParseIP(u.Hostname()).IsPrivate() {
-			return f, errors.New("HTTP 仅支持内网 IP，其他地址请使用 HTTPS")
-		}
+		return f, validateHookURL(f.URL)
 	}
 	return f, nil
+}
+
+func validateHookURL(raw string) error {
+	u, e := url.Parse(raw)
+	if e != nil || len(raw) > 2048 || u.Hostname() == "" || strings.ContainsAny(u.Host, "{}") || strings.ContainsAny(raw, "\r\n ") || u.User != nil || u.Fragment != "" || !(u.Scheme == "https" || u.Scheme == "http") {
+		return errors.New("请输入 HTTPS 地址或内网 HTTP 地址")
+	}
+	if u.Scheme == "http" && !net.ParseIP(u.Hostname()).IsPrivate() {
+		return errors.New("HTTP 仅支持内网 IP，其他地址请使用 HTTPS")
+	}
+	return nil
 }
 func hookClient() *http.Client {
 	return &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {

@@ -131,6 +131,11 @@ func watchLocal(ctx context.Context, dg *diago.Diago, s SIP, r *registrar) {
 			defer lineStatus.Store("空闲")
 			ring, cancel := context.WithTimeout(ctx, time.Duration(s.Timeout)*time.Second)
 			defer cancel()
+			event := ringEvent{direction: "inbound", from: c.number, number: c.number, target: target}
+			if target != "all" {
+				event.to, event.extension = target, target
+			}
+			notifyRinging(ring, event)
 			go func() {
 				for pause(ring, 700*time.Millisecond) {
 					if next, e := current(); e == nil && next != c {
@@ -157,7 +162,7 @@ func watchLocal(ctx context.Context, dg *diago.Diago, s SIP, r *registrar) {
 			defer end()
 			stop := context.AfterFunc(winner.d.Context(), end)
 			defer stop()
-			l, e := openLine(call, c.id, c.number, 0)
+			l, e := openLine(call, c.id, c.number, 0, nil)
 			if e != nil {
 				rec.Result = e.Error()
 				return

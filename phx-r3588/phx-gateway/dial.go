@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -151,7 +150,6 @@ func previewDial(r Request) (reply, error) {
 	return reply{"kind": kind, "reason": reason}, nil
 }
 
-// Recent call outcomes only, no recordings or keypad data.
 type callRecord struct {
 	ended                                       bool
 	Time                                        int64
@@ -159,17 +157,7 @@ type callRecord struct {
 	Seconds                                     int64
 }
 
-var journal struct {
-	sync.Mutex
-	rows []callRecord
-}
-
 func newCall(dir, id, num string) *callRecord {
-	if len(num) > 4 {
-		num = "***" + num[len(num)-4:]
-	} else {
-		num = "****"
-	}
 	return &callRecord{Time: time.Now().Unix(), Direction: dir, Extension: id, Number: num, Result: "未接通"}
 }
 func (c *callRecord) blocked(reason string) {
@@ -182,12 +170,7 @@ func (c *callRecord) finish() {
 	if !c.ended && c.Seconds > 0 {
 		c.Seconds = time.Now().Unix() - c.Seconds
 	}
-	journal.Lock()
-	defer journal.Unlock()
-	journal.rows = append([]callRecord{*c}, journal.rows...)
-	if len(journal.rows) > 50 {
-		journal.rows = journal.rows[:50]
-	}
+	recordCall(*c)
 }
 func (c *callRecord) connected() {
 	c.Seconds = time.Now().Unix()
@@ -211,9 +194,4 @@ func (c *callRecord) mediaStatus(flow [2]bool) {
 	}
 	c.Seconds = time.Now().Unix() - c.Seconds
 	c.ended = true
-}
-func recentCalls() []callRecord {
-	journal.Lock()
-	defer journal.Unlock()
-	return append([]callRecord{}, journal.rows...)
 }

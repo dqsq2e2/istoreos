@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -44,6 +45,7 @@ func defaults(f *Forward) {
 		f.Lang = "zh"
 	}
 }
+
 // Presentation only. Stored messages, per-card policies and modem IDs stay unchanged.
 func simLabel(slot int) string {
 	if slot == 1 || slot == 2 {
@@ -61,6 +63,12 @@ func render(f Forward, m SMS) (string, string, error) {
 		event = "sms.test"
 	}
 	values := map[string]string{"from": m.Sender, "text": m.Content, "content": m.Content, "time": m.Timestamp, "sim": simLabel(m.Slot), "device": f.Device, "kind": kind, "event": event, "id": m.Hash}
+	return renderHook(f, values, defaultBody)
+}
+
+func renderHook(f Forward, values map[string]string, fallback string) (string, string, error) {
+	defaults(&f)
+	values["device"] = f.Device
 	if values["device"] == "" {
 		values["device"] = "PHX-R3588"
 	}
@@ -95,7 +103,7 @@ func render(f Forward, m SMS) (string, string, error) {
 		body = ""
 	} else {
 		if strings.TrimSpace(body) == "" && f.Format == "application/json" {
-			body = defaultBody
+			body = fallback
 		}
 		if f.Format == "application/json" && !json.Valid([]byte(body)) {
 			return "", "", errors.New("正文必须是有效 JSON，变量请写在双引号内")
@@ -159,11 +167,15 @@ func sendHook(client *http.Client, f Forward, m SMS) string {
 	if e != nil {
 		return e.Error()
 	}
+	return sendRenderedHook(context.Background(), client, f, endpoint, body, m.Hash)
+}
+
+func sendRenderedHook(ctx context.Context, client *http.Client, f Forward, endpoint, body, id string) string {
 	h, e := requestHeaders(f)
 	if e != nil {
 		return e.Error()
 	}
-	req, e := http.NewRequest(f.Method, endpoint, strings.NewReader(body))
+	req, e := http.NewRequestWithContext(ctx, f.Method, endpoint, strings.NewReader(body))
 	if e != nil {
 		return "Webhook 地址无效"
 	}
@@ -171,7 +183,7 @@ func sendHook(client *http.Client, f Forward, m SMS) string {
 	if f.Method == "POST" {
 		req.Header.Set("Content-Type", f.Format+"; charset=utf-8")
 	}
-	req.Header.Set("Idempotency-Key", m.Hash)
+	req.Header.Set("Idempotency-Key", id)
 	c := *client
 	c.Timeout = time.Duration(f.Timeout) * time.Second
 	res, e := c.Do(req)
@@ -273,6 +285,9 @@ func forwardAction(r Request) (reply, error) {
 		fallthrough
 	case "forward":
 		d := forwardingInfo(old)
+		if r.Op == "forward" && r.IncludeHeaders {
+			d["headers"] = old.Headers
+		}
 		d["independent"] = c.Independent
 		d["history"] = deliveries
 		d["activeSlot"] = liveSlot

@@ -52,7 +52,7 @@ func (s SIP) route() (string, string, error) {
 	}
 	return ep.IP, ep.Device, nil
 }
-func sipStatus(s SIP) reply {
+func sipStatus(s SIP, page int) reply {
 	s.Users = append([]Extension{}, s.Users...)
 	for i := range s.Users {
 		s.Users[i].Password = ""
@@ -60,7 +60,12 @@ func sipStatus(s SIP) reply {
 	saved := s.Password != ""
 	s.Password = ""
 	_, e := os.Stat(stage + "/line.enabled")
-	return reply{"history": recentCalls(), "endpoints": endpoints(), "online": server.Load().snapshot(), "config": s, "hasPassword": saved, "registration": registration.Load(), "line": lineStatus.Load(), "profile": e == nil, "busy": active.Load()}
+	rows, current, pages, warning := recentCalls(page)
+	return reply{
+		"history": rows, "historyPage": current, "historyPages": pages, "historyWarning": warning,
+		"endpoints": endpoints(), "online": server.Load().snapshot(), "config": s, "hasPassword": saved,
+		"registration": registration.Load(), "line": lineStatus.Load(), "profile": e == nil, "busy": active.Load(),
+	}
 }
 func configure(s SIP) error {
 	if unavailable() {
@@ -265,7 +270,12 @@ func serveSip(parent context.Context, s SIP, ep Endpoint) error {
 		defer end()
 		stop := context.AfterFunc(d.Context(), end)
 		defer stop()
-		line, err := openLine(callCtx, "", num, s.DialTimeout)
+		if !local {
+			from = d.FromUser()
+		}
+		line, err := openLine(callCtx, "", num, s.DialTimeout, func() context.CancelFunc {
+			return notifyRinging(callCtx, ringEvent{direction: "outbound", from: from, to: num, number: num, extension: from, target: num})
+		})
 		if err != nil {
 			rec.Result = err.Error()
 			lineStatus.Store("空闲")
@@ -381,6 +391,7 @@ func watch(ctx context.Context, dg *diago.Diago, s SIP) {
 			defer lineStatus.Store("空闲")
 			ring, cancel := context.WithTimeout(ctx, 38*time.Second)
 			defer cancel()
+			notifyRinging(ring, ringEvent{direction: "inbound", from: call.number, to: s.Extension, number: call.number, extension: s.Extension, target: s.Extension})
 			go func() {
 				for pause(ring, time.Second) {
 					c, e := current()
@@ -401,7 +412,7 @@ func watch(ctx context.Context, dg *diago.Diago, s SIP) {
 			defer end()
 			stop := context.AfterFunc(d.Context(), end)
 			defer stop()
-			line, e := openLine(callCtx, call.id, call.number, 0)
+			line, e := openLine(callCtx, call.id, call.number, 0, nil)
 			if e != nil {
 				return
 			}

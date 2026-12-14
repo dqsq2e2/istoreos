@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -29,10 +30,12 @@ type Request struct {
 	Calibration                   *float64
 	Slot                          int
 	Independent                   bool
+	IncludeHeaders                bool
 	Op, Value, Number, Text, Hash string
 	Index, Day, Quota             int
 	Forward                       Forward
 	SIP                           SIP
+	CallNotify                    CallNotify
 }
 type Forward struct {
 	Method, Format, Body, Headers, Expect, Device, Lang, Secret, BlockNumbers, BlockWords string
@@ -52,6 +55,7 @@ type Config struct {
 	Day, Quota  int
 	Forward     Forward
 	SIP         SIP
+	CallNotify  CallNotify
 }
 type SMS struct {
 	Slot      int    `json:"-"`
@@ -92,15 +96,40 @@ func load(name string, obj any) error {
 	return json.Unmarshal(b, obj)
 }
 func save(name string, obj any) error {
+	return saveState(name, obj, false)
+}
+func saveState(name string, obj any, durable bool) error {
 	b, e := json.Marshal(obj)
 	if e != nil {
 		return e
 	}
-	path := dir + "/" + name
-	if e = os.WriteFile(path+".new", b, 0600); e != nil {
+	tmp, e := os.CreateTemp(dir, name+".new-*")
+	if e != nil {
 		return e
 	}
-	return os.Rename(path+".new", path)
+	defer os.Remove(tmp.Name())
+	_, e = tmp.Write(b)
+	if e == nil && durable {
+		e = tmp.Sync()
+	}
+	closeErr := tmp.Close()
+	if e = errors.Join(e, closeErr); e != nil {
+		return e
+	}
+	if e = os.Rename(tmp.Name(), dir+"/"+name); e != nil {
+		return e
+	}
+	if durable {
+		parent, err := os.Open(dir)
+		if err == nil {
+			err = parent.Sync()
+			parent.Close()
+		}
+		if err != nil {
+			log.Printf("sync state directory: %v", err)
+		}
+	}
+	return nil
 }
 func commit(next Config) error {
 	if e := save("settings", next); e != nil {
@@ -303,22 +332,34 @@ func (usage *Usage) collect(now time.Time, p, device, boot string, idx int64, r,
 	usage.Ifindex = idx
 }
 func handle(r Request) (reply, error) {
+	if r.Op == "testCallNotify" || r.Op == "previewCallNotify" {
+		return tryCallNotify(r)
+	}
 	if r.Op == "sip" {
 		mu.Lock()
 		s := cfg.SIP
 		mu.Unlock()
-		return sipStatus(s), nil
+		return sipStatus(s, r.Index), nil
 	}
 	mu.Lock()
 	defer mu.Unlock()
 	ok := reply{"ok": true}
 	switch r.Op {
+	case "callNotify":
+		return reply{"config": cfg.CallNotify.withDefaults(), "defaultBody": callNotifyBody}, nil
+	case "saveCallNotify":
+		return ok, saveCallNotify(r.CallNotify)
 	case "previewDial":
 		return previewDial(r)
 	case "previewRoute":
 		return preview(r.SIP, r.Number)
 	case "saveSip":
 		return ok, configure(r.SIP)
+	case "clearCalls":
+		if r.Confirm != "clear" {
+			return nil, bad
+		}
+		return ok, clearCalls()
 	case "traffic", "saveTraffic", "reset":
 		return trafficAction(r)
 	case "forward", "saveForward", "testForward", "forwardTestStatus", "previewForward", "clearDeliveries":
@@ -419,6 +460,9 @@ func main() {
 	if os.MkdirAll(dir, 0700) != nil || load("settings", &cfg) != nil || load("usage", &meter.Legacy) != nil || load("meter", &meter) != nil || load("seen", &seen) != nil {
 		panic("配置不可用")
 	}
+	loadCallHistory()
+	notify := cfg.CallNotify.withDefaults()
+	callNotifySettings.Store(&notify)
 	cfg.SIP.Gateway = migrateGateway(cfg.SIP.Gateway)
 	cfg.SIP.migratePolicy()
 	refreshSlot()
@@ -453,11 +497,13 @@ func main() {
 			l.Close()
 			mu.Lock()
 			stopSip()
+			flushCallHistory()
 			sample(false)
 			save("meter", meter)
 			mu.Unlock()
 			return
 		case <-tick.C:
+			flushCallHistory()
 			i++
 			mu.Lock()
 			if liveSlot == 0 || i%3 == 0 {
