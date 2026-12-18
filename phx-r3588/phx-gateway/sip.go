@@ -245,7 +245,23 @@ func serveSip(parent context.Context, s SIP, ep Endpoint) error {
 			}
 		}
 		kind, reason := s.decide(from, num)
-		rec := newCall("呼出", from, num)
+		dir := "呼出"
+		if kind == "block" && local {
+			for _, u := range s.Users {
+				if u.ID == num {
+					dir = "内线"
+					break
+				}
+			}
+		}
+		if kind == "internal" {
+			dir = "内线"
+		}
+		rec := newCall(dir, from, num)
+		if !local {
+			rec.notification.from = d.FromUser()
+			rec.notification.extension = rec.notification.from
+		}
 		defer rec.finish()
 		if kind == "block" {
 			rec.blocked(reason)
@@ -253,8 +269,6 @@ func serveSip(parent context.Context, s SIP, ep Endpoint) error {
 			return
 		}
 		if kind == "internal" {
-			rec.Direction = "内线"
-			rec.Number = num
 			internalCall(ctx, dg, reg, d, from, num, s.Timeout, rec)
 			return
 		}
@@ -270,11 +284,8 @@ func serveSip(parent context.Context, s SIP, ep Endpoint) error {
 		defer end()
 		stop := context.AfterFunc(d.Context(), end)
 		defer stop()
-		if !local {
-			from = d.FromUser()
-		}
 		line, err := openLine(callCtx, "", num, s.DialTimeout, func() context.CancelFunc {
-			return notifyRinging(callCtx, ringEvent{direction: "outbound", from: from, to: num, number: num, extension: from, target: num})
+			return rec.ringing(callCtx)
 		})
 		if err != nil {
 			rec.Result = err.Error()
@@ -391,7 +402,10 @@ func watch(ctx context.Context, dg *diago.Diago, s SIP) {
 			defer lineStatus.Store("空闲")
 			ring, cancel := context.WithTimeout(ctx, 38*time.Second)
 			defer cancel()
-			notifyRinging(ring, ringEvent{direction: "inbound", from: call.number, to: s.Extension, number: call.number, extension: s.Extension, target: s.Extension})
+			rec := newCall("来电", s.Extension, call.number)
+			rec.Result = "未接来电"
+			defer rec.finish()
+			rec.ringing(ring)
 			go func() {
 				for pause(ring, time.Second) {
 					c, e := current()
@@ -414,10 +428,12 @@ func watch(ctx context.Context, dg *diago.Diago, s SIP) {
 			defer stop()
 			line, e := openLine(callCtx, call.id, call.number, 0, nil)
 			if e != nil {
+				rec.Result = e.Error()
 				return
 			}
+			rec.connected()
 			defer line.close()
-			line.bridge(callCtx, med, s.Host, nil)
+			line.bridge(callCtx, med, s.Host, rec)
 		}()
 	}
 }

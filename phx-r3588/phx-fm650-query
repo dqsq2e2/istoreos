@@ -42,12 +42,17 @@ until flock -n 9 && flock -n 8; do
 	sleep 0.1
 done
 
+# A one-shot reading, last in the batch so optional sensor errors do not
+# interrupt identity and network queries. Never enable periodic reports.
+case "$group" in
+	status|overview) set -- "$@" AT+MTSM=1 ;;
+esac
 for command do
 	printf '#%s\n' "$command"
 	reply=$(sms_tool -D -d "$port" at "$command" 2>/dev/null)
 	result=$?
 	printf '%s\n' "$reply" | tr -d '\r'
-	if [ "$result" != 0 ]; then
+	if [ "$result" != 0 ] && [ "$command" != AT+MTSM=1 ]; then
 		printf '#failed\n'
 		[ "$result" = 1 ] && [ "$command" != AT ] || break
 	fi

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
@@ -151,6 +152,9 @@ func previewDial(r Request) (reply, error) {
 }
 
 type callRecord struct {
+	notification                                ringEvent
+	pending                                     chan struct{}
+	filtered                                    bool
 	ended                                       bool
 	Time                                        int64
 	Direction, Extension, Number, Result, Media string
@@ -158,24 +162,45 @@ type callRecord struct {
 }
 
 func newCall(dir, id, num string) *callRecord {
-	return &callRecord{Time: time.Now().Unix(), Direction: dir, Extension: id, Number: num, Result: "未接通"}
+	now := time.Now()
+	ev := ringEvent{id: rand.Text(), start: now, from: id, to: num, number: num, extension: id, target: num, direction: "outbound"}
+	switch dir {
+	case "来电":
+		ev.direction, ev.from, ev.to, ev.target = "inbound", num, id, id
+	case "内线":
+		ev.direction = "internal"
+	}
+	return &callRecord{notification: ev, Time: now.Unix(), Direction: dir, Extension: id, Number: num, Result: "未接通"}
 }
 func (c *callRecord) blocked(reason string) {
 	if strings.HasPrefix(reason, "匹配黑名单 ") {
 		reason = "匹配黑名单"
 	}
+	c.filtered = true
 	c.Result = "已拦截 · " + reason
 }
 func (c *callRecord) finish() {
 	if !c.ended && c.Seconds > 0 {
 		c.Seconds = time.Now().Unix() - c.Seconds
 	}
-	recordCall(*c)
+	switch {
+	case c.filtered:
+		c.notify("blocked")
+	case c.ended || c.Media != "":
+		c.notify("ended")
+	default:
+		c.notify("missed")
+	}
+	row := *c
+	row.notification = ringEvent{}
+	row.pending = nil
+	recordCall(row)
 }
 func (c *callRecord) connected() {
 	c.Seconds = time.Now().Unix()
 	c.Result = "已接通"
 	c.Media = "音频未建立"
+	c.notify("answered")
 }
 func (c *callRecord) mediaStatus(flow [2]bool) {
 	switch {

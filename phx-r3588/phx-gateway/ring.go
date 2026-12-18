@@ -114,6 +114,7 @@ func watchLocal(ctx context.Context, dg *diago.Diago, s SIP, r *registrar) {
 		if target == "off" {
 			last = c.id + c.number
 			rec := newCall("来电", "", c.number)
+			rec.filtered = true
 			rec.Result = "规则不转接"
 			rec.finish()
 			continue
@@ -131,11 +132,12 @@ func watchLocal(ctx context.Context, dg *diago.Diago, s SIP, r *registrar) {
 			defer lineStatus.Store("空闲")
 			ring, cancel := context.WithTimeout(ctx, time.Duration(s.Timeout)*time.Second)
 			defer cancel()
-			event := ringEvent{direction: "inbound", from: c.number, number: c.number, target: target}
+			event := &rec.notification
+			event.target = target
 			if target != "all" {
 				event.to, event.extension = target, target
 			}
-			notifyRinging(ring, event)
+			rec.ringing(ring)
 			go func() {
 				for pause(ring, 700*time.Millisecond) {
 					if next, e := current(); e == nil && next != c {

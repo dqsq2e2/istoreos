@@ -44,6 +44,12 @@ local function first_matching(replies, command, prefix)
 	return ""
 end
 
+local function module_temperature(replies)
+	local raw = first_matching(replies, "AT+MTSM=1", "+MTSM:")
+	local value = tonumber(raw:match("^%-?%d+$"))
+	if value and value >= -40 and value <= 125 then return value end
+end
+
 local function registered(code)
 	return code == 1 or code == 5
 end
@@ -256,6 +262,7 @@ local function collect(preload)
 		metric = dhcp.metric or wan.metric,
 		vendor = responding and first(replies, "AT+CGMI") or nil,
 		model = responding and first(replies, "AT+CGMM") or nil,
+		temperature = responding and module_temperature(replies) or nil,
 		revision = responding and first(replies, "AT+CGMR") or nil,
 		sim = sim,
 		sim_slot = slot,

@@ -399,8 +399,8 @@ function dashboard(d, secret, refresh) {
 	const hardware = card(
 		'模块信息',
 		secret('手机号', 'phone', d.sim === 'READY', 'SIM 卡未就绪'),
-		row('型号', d.model),
-		row('厂商', /Fibocom/i.test(d.vendor) ? '广和通' : d.vendor),
+		row('厂商及型号', [/Fibocom/i.test(d.vendor) ? '广和通' : d.vendor, d.model].filter(Boolean).join(' · ')),
+		row('模组温度', unit(d.temperature, '°C')),
 		row('固件版本', d.revision),
 		imei,
 		secret('IMSI', 'imsi', d.sim === 'READY'),
@@ -1515,6 +1515,30 @@ function forwarding(root, d) {
 function callNotifyPanel(root, x) {
 	const f = x.config, [enabled, toggle] = check(f.Enabled, '启用呼叫通知');
 	const interval = input(f.Interval, '', 'number'), timeout = input(f.Timeout, '', 'number');
+	const choices = (title, values, options) => {
+		const group = E('div', { class: 'pc-flex', role: 'group', 'aria-label': title });
+		const boxes = options.map(([key, label]) => {
+			const [box, item] = check(values.includes(key), label);
+			group.append(item);
+			return [key, box];
+		});
+		return { node: div('pc-field', E('strong', {}, title), group),
+			selected: () => boxes.filter(([, box]) => box.checked).map(([key]) => key) };
+	};
+	const directions = choices('呼叫方向', f.Directions ?? ['inbound', 'outbound', 'internal'], [
+		['inbound', '蜂窝来电'], ['outbound', '蜂窝外呼'], ['internal', '分机互拨'],
+	]);
+	const events = choices('通知时机', f.Events ?? ['ringing'], [
+		['ringing', '振铃中'], ['answered', '已接通'], ['missed', '未接通'], ['ended', '通话结束'], ['blocked', '规则拦截'],
+	]);
+	const delay = input(f.Delay || 0, '', 'number');
+	const repeat = select([['once', '只通知一次'], ['repeat', '重复通知']], f.Once ? 'once' : 'repeat');
+	const intervalField = field('重复间隔（秒）', interval);
+	const timing = div('pc-form', field('振铃提醒', repeat), field('首次延迟（秒）', delay), intervalField);
+	for (const [el, min, max] of [[delay, 0, 120], [interval, 1, 120], [timeout, 1, 30]]) {
+		el.min = min;
+		el.max = max;
+	}
 	const url = input('', 'https://example.com/calls', 'password');
 	url.value = f.URL || '';
 	url.setAttribute('aria-label', 'Webhook 地址');
@@ -1559,7 +1583,7 @@ function callNotifyPanel(root, x) {
 	const variables = div('pc-flex pc-forward-vars', ...[
 		['from', '主叫'], ['to', '被叫'], ['number', '号码'], ['extension', '分机'],
 		['direction', '方向'], ['target', '路由目标'], ['time', '通知时间'], ['started', '开始时间'],
-		['elapsed', '已等待秒数'], ['id', '通话 ID'], ['event', '事件'], ['device', '设备'],
+		['elapsed', '距开始秒数'], ['duration', '通话秒数'], ['result', '呼叫结果'], ['id', '通话 ID'], ['event', '事件'], ['device', '设备'],
 	].map(([key, name]) => button(`${name} {${key}}`, () => {
 		const editor = method.value === 'GET' ? url : body;
 		editor.focus();
@@ -1571,9 +1595,9 @@ function callNotifyPanel(root, x) {
 		preview.hidden = false;
 	}, 'neutral');
 	function draft() {
-		const seconds = (el, max, label) => {
+		const seconds = (el, max, label, min = 1) => {
 			const n = Number(el.value);
-			if (!Number.isInteger(n) || n < 1 || n > max) throw Error(`${label}须为 1 至 ${max} 秒`);
+			if (el.value === '' || !Number.isInteger(n) || n < min || n > max) throw Error(`${label}须为 ${min} 至 ${max} 秒`);
 			return n;
 		};
 		const entries = [];
@@ -1583,24 +1607,31 @@ function callNotifyPanel(root, x) {
 			if (!k || !v) throw Error('请填写请求头的名称和值');
 			entries.push(`${k}: ${v}`);
 		}
-		return { CallNotify: { Enabled: enabled.checked, Interval: seconds(interval, 120, '通知间隔'),
+		const Directions = directions.selected(), Events = events.selected();
+		if (!Directions.length || !Events.length) throw Error('请至少选择一个呼叫方向和一个通知时机');
+		return { CallNotify: { Enabled: enabled.checked, Directions, Events, Once: repeat.value === 'once',
+			Delay: timing.hidden ? f.Delay || 0 : seconds(delay, 120, '首次延迟', 0),
+			Interval: timing.hidden || intervalField.hidden ? f.Interval || 10 : seconds(interval, 120, '重复间隔'),
 			Timeout: seconds(timeout, 30, '请求超时'), URL: url.value.trim(), Method: method.value, Format: format.value,
 			Body: body.value, Headers: entries.join('\n'), Expect: expect.value.trim() } };
 	}
 	const sync = () => {
+		timing.hidden = !events.selected().includes('ringing');
+		intervalField.hidden = repeat.value === 'once';
 		previewButton.hidden = payload.hidden = method.value === 'GET';
 		preview.hidden = status.hidden = true;
 	};
 	format.onchange = () => {
 		if (!body.value || body.value === x.defaultBody) body.value = format.value === 'application/json' ? x.defaultBody : '';
 	};
-	method.onchange = sync;
+	directions.node.onchange = events.node.onchange = repeat.onchange = method.onchange = sync;
 	sync();
 	const hideSecrets = () => { urlEye.hide(); rows.forEach(row => row.hide()); };
 	root.replaceChildren(div('pc-forward', card('呼叫通知', div('pc-stack', toggle,
-		div('pc-form', field('通知间隔（秒）', interval), field('请求超时（秒）', timeout)),
+		directions.node, events.node, timing,
+		E('strong', { class: 'pc-forward-section' }, 'Webhook'),
 		div('pc-field', E('span', {}, 'Webhook 地址'), div('pc-forward-value', url, urlEye.eye)),
-		div('pc-form', field('请求方法', method), field('成功响应条件', expect)), payload, variables,
+		div('pc-form', field('请求方法', method), field('请求超时（秒）', timeout), field('成功响应条件', expect)), payload, variables,
 		div('pc-stack pc-forward-section', E('strong', {}, '附加请求头'), headers, flex(add)),
 		flex(button('保存设置', async () => { await api('saveCallNotify', draft()); hideSecrets(); notice('呼叫通知已保存'); }),
 			previewButton,
