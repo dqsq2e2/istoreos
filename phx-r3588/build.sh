@@ -9,18 +9,27 @@ cp feeds.conf.default feeds.conf
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 rm -f package/feeds/luci/luci-app-weechat
-zip=phx-r3588-v1-emmc-11.27-r2.zip
-curl -fLsS --retry 4 --retry-all-errors -o "build_dir/$zip" "https://github.com/dqsq2e2/RKdev-boards/releases/download/phx-r3588-emmc-2026-v11.27-r2/$zip"
-echo "0fd2cdba616c50bfb8b7d3f4b0702d3b3f2972b4aafb5a74297255abe8c8517f  build_dir/$zip" | sha256sum -c -
+# The original RKdev 11.27-r2 release was retired. Build #12 contains
+# identical boot and recovery regions. Cache the verified carrier in dl/.
+carrier=istoreos-rockchip-armv8-phx_phx-r3588-squashfs-emmc.img.gz
+archive=dl/phx-r3588-12-$carrier
+digest=6d099bb4ee2463b1a827804b756bf46dfafc752970562875585789d9df53c4a5
+if ! echo "$digest  $archive" | sha256sum --check --status 2>/dev/null; then
+    url="https://github.com/dqsq2e2/istoreos-build/releases/download/phx-r3588-12/$carrier"
+    echo "Fetching RKdev 11.27-r2 from $url"
+    curl -fLsS --retry 4 --retry-all-errors --connect-timeout 20 --max-time 900 -o "$archive.part" "$url"
+    echo "$digest  $archive.part" | sha256sum --check
+    mv "$archive.part" "$archive"
+fi
 img=build_dir/phx-rkdev.img
-unzip -p "build_dir/$zip" '*.img' > "$img"
-echo "ac525b925c8fd3898f822df2359f04f5180317b80a9d01506cea391fba197526  $img" | sha256sum -c -
+gzip -dc "$archive" > "$img"
 extract_extent() {
     dd if="$img" of="staging_dir/image/phx-rkdev/$3" bs=4M iflag=skip_bytes,count_bytes skip="$1" count="$2" status=none
 }
 extract_extent 32768 10011136 u-boot-rockchip.bin
 extract_extent 16777216 131072 environment.bin
 extract_extent 33554432 234863616 recovery.ext4
+rm -f "$img"
 install -m644 "$port"/brcm/* files/lib/firmware/brcm/
 bash "$port/install-istore-packages.sh"
 bash "$port/install-upgrade.sh" files
