@@ -5,31 +5,11 @@ cd "$(dirname "$0")/.."
 port=$PWD/phx-r3588
 jobs=${JOBS:-$(nproc)}
 mkdir -p dl build_dir staging_dir/image/phx-rkdev files/lib/firmware/brcm
+python3 "$port/prepare-rkdev.py"
 cp feeds.conf.default feeds.conf
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 rm -f package/feeds/luci/luci-app-weechat
-# The original RKdev 11.27-r2 release was retired. Build #12 contains
-# identical boot and recovery regions. Cache the verified carrier in dl/.
-carrier=istoreos-rockchip-armv8-phx_phx-r3588-squashfs-emmc.img.gz
-archive=dl/phx-r3588-12-$carrier
-digest=6d099bb4ee2463b1a827804b756bf46dfafc752970562875585789d9df53c4a5
-if ! echo "$digest  $archive" | sha256sum --check --status 2>/dev/null; then
-    url="https://github.com/dqsq2e2/istoreos-build/releases/download/phx-r3588-12/$carrier"
-    echo "Fetching RKdev 11.27-r2 from $url"
-    curl -fLsS --retry 4 --retry-all-errors --connect-timeout 20 --max-time 900 -o "$archive.part" "$url"
-    echo "$digest  $archive.part" | sha256sum --check
-    mv "$archive.part" "$archive"
-fi
-img=build_dir/phx-rkdev.img
-gzip -dc "$archive" > "$img"
-extract_extent() {
-    dd if="$img" of="staging_dir/image/phx-rkdev/$3" bs=4M iflag=skip_bytes,count_bytes skip="$1" count="$2" status=none
-}
-extract_extent 32768 10011136 u-boot-rockchip.bin
-extract_extent 16777216 131072 environment.bin
-extract_extent 33554432 234863616 recovery.ext4
-rm -f "$img"
 install -m644 "$port"/brcm/* files/lib/firmware/brcm/
 bash "$port/install-istore-packages.sh"
 bash "$port/install-upgrade.sh" files
@@ -47,7 +27,7 @@ bash "$port/install-j46.sh" files
 make -j"$jobs" || make -j1 V=s
 out=bin/targets/rockchip/armv8
 mkdir -p release
-cp "$out"/*phx_phx-r3588*{emmc.img.gz,sysupgrade.bin,.manifest} "$out"/*.buildinfo "$out/profiles.json" build_dir/phx-addon-sources.tsv release/
+cp "$out"/*phx_phx-r3588*{emmc.img.gz,sysupgrade.bin,.manifest} "$out"/*.buildinfo "$out/profiles.json" build_dir/phx-addon-sources.tsv staging_dir/image/phx-rkdev/phx-rkdev.json release/
 image=$(realpath release/*sysupgrade.bin)
 staging_dir/host/bin/fwtool -i release/metadata.json "$image"
 grep -F phx,phx-r3588 release/metadata.json
