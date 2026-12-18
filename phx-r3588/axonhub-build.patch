@@ -31,3 +31,51 @@
  		cd "$(PKG_BUILD_DIR)"; \
  		rm -rf internal/server/static/dist; \
  		mkdir -p internal/server/static/dist; \
+--- a/luci-app-axonhub/root/usr/share/rpcd/ucode/luci.axonhub
++++ b/luci-app-axonhub/root/usr/share/rpcd/ucode/luci.axonhub
+@@ -2,7 +2,8 @@
+
+ 'use strict';
+
+-import { access, glob, popen, readfile, readlink, statvfs } from 'fs';
++import { access, glob, popen, readfile, readlink } from 'fs';
++import * as fs from 'fs';
+ import { process_list } from 'luci.sys';
+
+ const binpath = '/usr/bin/axonhub';
+@@ -33,7 +34,26 @@
+ 	return replace(replace(replace(path, /\\040/g, ' '), /\\011/g, '\t'), /\\134/g, '\\');
+ }
+
++// Older iStoreOS ucode builds lack fs.statvfs. Read POSIX df once per
++// listing and retain the same available-space threshold and byte units.
++function disk_sizes() {
++	let sizes = {};
++	let fd = popen('df -Pk 2>/dev/null');
++	if (!fd)
++		return sizes;
++
++	let output = fd.read('all') || '';
++	fd.close();
++	for (let line in split(output, '\n')) {
++		let row = match(line, /^\S+\s+(\d+)\s+\d+\s+(\d+)\s+\d+%\s+(\/\S+)$/);
++		if (row)
++			sizes[row[3]] = { totalsize: int(row[1]) * 1024, frsize: 1024, bavail: int(row[2]) };
++	}
++	return sizes;
++}
++
+ function storage_mounts() {
++	let sizes = fs.statvfs ? null : disk_sizes();
+ 	let mounts = [];
+ 	let content = readfile('/proc/mounts') || '';
+
+@@ -48,7 +68,7 @@
+ 		    match(',' + fields[3] + ',', /,ro,/))
+ 			continue;
+
+-		let stats = statvfs(path);
++		let stats = sizes ? sizes[path] : fs.statvfs(path);
+ 		const available = stats ? stats.frsize * stats.bavail : 0;
+ 		if (!stats || available < 268435456 || !access(path, 'w'))
+ 			continue;
