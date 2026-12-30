@@ -96,7 +96,7 @@ func fork(ctx context.Context, dg *diago.Diago, r *registrar, target, caller str
 func watchLocal(ctx context.Context, dg *diago.Diago, s SIP, r *registrar) {
 	last := ""
 	for pause(ctx, time.Second) {
-		if active.Load() {
+		if active.Load() || simPresence(simState.Load()) == simAbsent {
 			continue
 		}
 		c, e := current()

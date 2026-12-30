@@ -4,8 +4,62 @@ import (
 	"errors"
 	"maps"
 	"sort"
+	"strings"
+	"sync/atomic"
 	"time"
 )
+
+type simPresence int32
+
+const (
+	simUnknown simPresence = iota
+	simAbsent
+	simReady
+)
+
+var simState atomic.Int32
+var absentStreak int
+var wwanBounced bool
+
+var probeSIM = defaultProbeSIM
+
+func defaultProbeSIM() simPresence {
+	v, e := terminalSend("AT+CPIN?")
+	if v == "" {
+		return simUnknown
+	}
+	if e == nil && strings.Contains(v, "+CPIN: READY") {
+		return simReady
+	}
+	upper := strings.ToUpper(v)
+	if strings.Contains(upper, "NOT READY") ||
+		strings.Contains(upper, "SIM BUSY") ||
+		strings.Contains(upper, "+CME ERROR: 14") {
+		return simUnknown
+	}
+	if strings.Contains(upper, "NOT INSERTED") ||
+		strings.Contains(upper, "SIM FAILURE") ||
+		strings.Contains(upper, "+CME ERROR: 10") ||
+		strings.Contains(upper, "+CME ERROR: 13") ||
+		strings.Contains(upper, "+CME ERROR: 15") ||
+		strings.Contains(upper, "+CPIN:") ||
+		upper == "ERROR" || strings.HasSuffix(upper, "\nERROR") {
+		return simAbsent
+	}
+	return simUnknown
+}
+
+var bounceWWAN = func() {
+	auto, e := shell(2, "uci", "-q", "get", "network.wwan.auto")
+	if e == nil && auto == "0" {
+		return
+	}
+	if wwanDevice(endpoints()) == "" {
+		return
+	}
+	shell(4, "ubus", "-t", "3", "call", "network.interface.wwan", "down")
+	shell(4, "ubus", "-t", "3", "call", "network.interface.wwan", "up")
+}
 
 type Plan struct {
 	Name, Mode   string
@@ -189,5 +243,26 @@ func refreshSlot() {
 		liveSlot = n
 	} else {
 		liveSlot = 0
+	}
+	prev := simPresence(simState.Load())
+	st := probeSIM()
+	if st != simUnknown {
+		simState.Store(int32(st))
+	}
+	switch st {
+	case simReady:
+		absentStreak = 0
+		wwanBounced = false
+	case simAbsent:
+		absentStreak++
+		if prev == simReady {
+			wwanBounced = false
+		}
+		// If a SIM was physically removed while wwan stayed up, bounce wwan once
+		// so ncm.sh tears down the stale session and enters its SIM-insertion watcher.
+		if absentStreak >= 2 && !wwanBounced {
+			wwanBounced = true
+			go bounceWWAN()
+		}
 	}
 }

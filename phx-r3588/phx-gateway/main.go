@@ -235,7 +235,7 @@ func matches(m SMS, f Forward) bool {
 func forward() {
 	mu.Lock()
 	defer mu.Unlock()
-	if !cfg.forwarding() || unavailable() {
+	if !cfg.forwarding() || unavailable() || simPresence(simState.Load()) == simAbsent {
 		return
 	}
 	slot := modemSlot()
@@ -381,7 +381,10 @@ func handle(r Request) (reply, error) {
 		return nil, busy
 	}
 	v, e := at("AT+CLCC")
-	if e != nil || strings.Contains(v, "+CLCC:") {
+	if e == nil && strings.Contains(v, "+CLCC:") {
+		return nil, busy
+	}
+	if e != nil && (r.Op != "switch" || simPresence(simState.Load()) != simAbsent && probeSIM() != simAbsent) {
 		return nil, busy
 	}
 	if (r.Op == "syncMessages" || r.Op == "send" || r.Op == "delete" || r.Op == "inbox") && (r.Slot < 1 || r.Slot > 2 || modemSlot() != r.Slot) {
@@ -391,18 +394,19 @@ func handle(r Request) (reply, error) {
 	case "switch":
 		if r.Slot != 0 {
 			v, e := at("AT+GTCELLLOCK?")
-			if e != nil || !unlocked(v) {
+			if e == nil && !unlocked(v) || e != nil && simPresence(simState.Load()) != simAbsent {
 				return nil, errors.New("切换 SIM 前请先解除小区和频点锁定")
 			}
 		}
 		radioCache = nil
-		if cfg.SIP.Enabled {
-			return nil, errors.New("切卡前请停用 SIP")
-		}
+		radioSlot = 0
 		sample(false)
 		liveSlot = 0
 		meter.LastSlot = 0
-		switchUntil = time.Now().Add(15 * time.Second)
+		simState.Store(int32(simUnknown))
+		absentStreak = 0
+		switchUntil = time.Now().Add(10 * time.Second)
+		syncSip()
 		return ok, nil
 	case "inbox":
 		msgs, e := inbox()
@@ -477,7 +481,7 @@ func main() {
 		panic(e)
 	}
 	defer l.Close()
-	startSip(cfg.SIP)
+	syncSip()
 	go func() {
 		for {
 			c, e := l.Accept()
@@ -487,9 +491,10 @@ func main() {
 			go serve(c)
 		}
 	}()
-	tick := time.NewTicker(10 * time.Second)
+	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	i := 0
+	wasSwitching := false
 	work := make(chan struct{}, 1)
 	for {
 		select {
@@ -506,16 +511,35 @@ func main() {
 			flushCallHistory()
 			i++
 			mu.Lock()
-			if liveSlot == 0 || i%3 == 0 {
-				refreshSlot()
-				restoreRadio()
+			switching := time.Now().Before(switchUntil)
+			if switching {
+				wasSwitching = true
+				mu.Unlock()
+				continue
 			}
-			sample(false)
-			if i%6 == 0 {
-				save("meter", meter)
+			st := simPresence(simState.Load())
+			needRefresh := wasSwitching || liveSlot == 0 ||
+				(st == simAbsent && i%4 == 0) ||
+				(st != simAbsent && i%6 == 0)
+			if needRefresh {
+				wasSwitching = false
+				refreshSlot()
+				st = simPresence(simState.Load())
+			}
+			syncSip()
+			if st != simAbsent {
+				if needRefresh {
+					restoreRadio()
+				}
+				if i%2 == 0 {
+					sample(false)
+				}
+				if i%12 == 0 {
+					save("meter", meter)
+				}
 			}
 			mu.Unlock()
-			if i%3 == 0 {
+			if st != simAbsent && i%6 == 0 {
 				select {
 				case work <- struct{}{}:
 					go func() { defer func() { <-work }(); forward() }()

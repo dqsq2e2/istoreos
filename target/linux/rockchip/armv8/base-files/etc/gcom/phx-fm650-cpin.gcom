@@ -1,0 +1,33 @@
+opengt
+ set com 115200n81
+ set comecho off
+ set senddelay 0.02
+ waitquiet 1 0.2
+ send "AT+CPIN?^m"
+ waitfor 5 "+CPIN: READY","+CPIN: SIM PIN","+CPIN: SIM PUK","+CPIN: NOT READY","+CPIN: NOT INSERTED","ERROR","+CME ERROR"
+ if % = 0 goto ready
+ if % = 1 goto pin
+ if % = 2 goto puk
+ if % = 3 goto busy
+ print "ABSENT\n"
+ exit 1
+
+:ready
+ waitfor 2 "OK","ERROR"
+ print "READY\n"
+ exit 0
+
+:pin
+ waitfor 2 "OK","ERROR"
+ print "PIN\n"
+ exit 0
+
+:puk
+ waitfor 2 "OK","ERROR"
+ print "PUK\n"
+ exit 1
+
+:busy
+ waitfor 2 "OK","ERROR"
+ print "BUSY\n"
+ exit 2

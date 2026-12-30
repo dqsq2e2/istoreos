@@ -36,6 +36,7 @@ var active, registered atomic.Bool
 var registration, lineStatus atomic.Value
 var cancelSip context.CancelFunc
 var sipDone chan struct{}
+var sipWake = make(chan struct{}, 1)
 var account = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,48}$`)
 
 func (s SIP) route() (string, string, error) {
@@ -77,7 +78,7 @@ func configure(s SIP) error {
 	if s.Password == "" && s.User == cfg.SIP.User && s.Host == cfg.SIP.Host && s.Port == cfg.SIP.Port {
 		s.Password = cfg.SIP.Password
 	}
-	if s.Enabled {
+	if s.Enabled && simPresence(simState.Load()) != simAbsent {
 		if _, _, e := s.route(); e != nil {
 			return e
 		}
@@ -88,8 +89,46 @@ func configure(s SIP) error {
 		return e
 	}
 	stopSip()
-	startSip(s)
+	syncSip()
 	return nil
+}
+func wakeSip() {
+	select {
+	case sipWake <- struct{}{}:
+	default:
+	}
+}
+func syncSip() {
+	if !cfg.SIP.Enabled {
+		stopSip()
+		lineStatus.Store("空闲")
+		registration.Store("未启用")
+		registered.Store(false)
+		return
+	}
+	if time.Now().Before(switchUntil) {
+		if !active.Load() {
+			stopSip()
+			lineStatus.Store("空闲")
+			registration.Store("切卡中，已暂停")
+			registered.Store(false)
+		}
+		return
+	}
+	if simPresence(simState.Load()) == simAbsent {
+		if !active.Load() {
+			stopSip()
+			lineStatus.Store("空闲")
+			registration.Store("无 SIM 卡，已暂停")
+			registered.Store(false)
+		}
+		return
+	}
+	if cancelSip == nil {
+		startSip(cfg.SIP)
+	} else if !registered.Load() {
+		wakeSip()
+	}
 }
 func stopSip() {
 	if cancelSip != nil {
@@ -111,19 +150,30 @@ func startSip(s SIP) {
 	sipDone = make(chan struct{})
 	go func() {
 		defer close(sipDone)
+		backoff := 5 * time.Second
 		for ctx.Err() == nil {
 			bind, dev, e := s.route()
 			if e == nil {
+				backoff = 5 * time.Second
 				e = runSip(ctx, s, bind, dev)
 			}
 			registered.Store(false)
-			if e != nil {
-				registration.Store("服务未就绪，15 秒后重试")
+			if ctx.Err() != nil {
+				return
 			}
+			if e != nil {
+				registration.Store("等待接口就绪")
+			}
+			timer := time.NewTimer(backoff)
 			select {
 			case <-ctx.Done():
+				timer.Stop()
 				return
-			case <-time.After(15 * time.Second):
+			case <-sipWake:
+				timer.Stop()
+				backoff = 5 * time.Second
+			case <-timer.C:
+				backoff = min(backoff*2, 60*time.Second)
 			}
 		}
 	}()
@@ -381,7 +431,7 @@ func hangup(d interface{ Hangup(context.Context) error }) {
 func watch(ctx context.Context, dg *diago.Diago, s SIP) {
 	var last string
 	for pause(ctx, time.Second) {
-		if active.Load() || !registered.Load() {
+		if active.Load() || !registered.Load() || simPresence(simState.Load()) == simAbsent {
 			continue
 		}
 		call, e := current()

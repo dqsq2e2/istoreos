@@ -56,8 +56,145 @@ fm650_select_sim() {
 	[ -z "$pin" ] || return 1
 	echo "Selecting FM650 SIM $slot"
 	COMMAND="AT+GTDUALSIM=$((slot - 1))" gcom -d "$device" -s /etc/gcom/runcommand.gcom || return 1
-	sleep 1
+	sleep 2
 	[ "$(gcom -d "$device" -s /etc/gcom/phx-fm650-sim.gcom)" = "$slot" ]
+}
+
+fm650_cpin_state() {
+	local device="$1" out
+	out=$(gcom -d "$device" -s /etc/gcom/phx-fm650-cpin.gcom 2>/dev/null | tr -d '\r' | tail -n 1)
+	case "$out" in
+		READY|PIN|PUK|BUSY|ABSENT) echo "$out" ;;
+		*) echo "ABSENT" ;;
+	esac
+}
+
+fm650_reprobe_sim() {
+	local device="$1"
+	# FM650 units with AT+MSMPD=0,0 do not detect hot-inserted SIMs on their own.
+	# Cycling UICC power via AT+SFUN=3/2/4 re-initializes the selected card cleanly
+	# without switching slots or leaving CFUN at 0.
+	if command -v flock >/dev/null 2>&1; then
+		(
+			flock -w 5 9 || :
+			COMMAND="AT+SFUN=3" gcom -d "$device" -s /etc/gcom/runcommand.gcom >/dev/null 2>&1 || :
+			sleep 1
+			COMMAND="AT+SFUN=2" gcom -d "$device" -s /etc/gcom/runcommand.gcom >/dev/null 2>&1 || :
+			sleep 2
+			COMMAND="AT+SFUN=4" gcom -d "$device" -s /etc/gcom/runcommand.gcom >/dev/null 2>&1 ||
+				COMMAND="AT+CFUN=1" gcom -d "$device" -s /etc/gcom/runcommand.gcom >/dev/null 2>&1 || :
+		) 9>/var/lock/qmodem-at-_dev_ttyUSB1.lock
+	else
+		COMMAND="AT+SFUN=3" gcom -d "$device" -s /etc/gcom/runcommand.gcom >/dev/null 2>&1 || :
+		sleep 1
+		COMMAND="AT+SFUN=2" gcom -d "$device" -s /etc/gcom/runcommand.gcom >/dev/null 2>&1 || :
+		sleep 2
+		COMMAND="AT+SFUN=4" gcom -d "$device" -s /etc/gcom/runcommand.gcom >/dev/null 2>&1 ||
+			COMMAND="AT+CFUN=1" gcom -d "$device" -s /etc/gcom/runcommand.gcom >/dev/null 2>&1 || :
+	fi
+}
+
+fm650_wait_sim() {
+	local interface="$1" device="$2" pin="$3" state attempt
+
+	for attempt in 1 2 3 4; do
+		[ -c "$device" ] || return 1
+		state=$(fm650_cpin_state "$device")
+		case "$state" in
+			READY)
+				return 0
+				;;
+			PIN)
+				[ -n "$pin" ] && return 0
+				echo "FM650 SIM requires PIN"
+				proto_notify_error "$interface" PIN_REQUIRED
+				proto_block_restart "$interface"
+				return 1
+				;;
+			PUK)
+				echo "FM650 SIM requires PUK"
+				proto_notify_error "$interface" PUK_REQUIRED
+				proto_block_restart "$interface"
+				return 1
+				;;
+			BUSY)
+				sleep 2
+				;;
+			*)
+				# Confirm once after 2s in case a SIM switch just completed.
+				[ "$attempt" -lt 2 ] && sleep 2 || break
+				;;
+		esac
+	done
+
+	# One immediate UICC re-probe before declaring NO_SIM so a card inserted
+	# while wwan was down or reloading is recognized right away.
+	fm650_reprobe_sim "$device"
+	sleep 1
+	state=$(fm650_cpin_state "$device")
+	if [ "$state" = "BUSY" ]; then
+		sleep 2
+		state=$(fm650_cpin_state "$device")
+	fi
+	case "$state" in
+		READY)
+			echo "FM650 SIM card detected"
+			rm -f /tmp/phx-fm650-registration-reset
+			sleep 3
+			return 0
+			;;
+		PIN)
+			echo "FM650 SIM card detected (PIN required)"
+			[ -n "$pin" ] && return 0
+			proto_notify_error "$interface" PIN_REQUIRED
+			proto_block_restart "$interface"
+			return 1
+			;;
+		PUK)
+			proto_notify_error "$interface" PUK_REQUIRED
+			proto_block_restart "$interface"
+			return 1
+			;;
+	esac
+
+	echo "No SIM card detected on FM650; waiting for SIM insertion"
+	proto_notify_error "$interface" NO_SIM
+
+	while [ -c "$device" ]; do
+		sleep 10
+		[ -c "$device" ] || return 1
+		state=$(fm650_cpin_state "$device")
+		if [ "$state" = "ABSENT" ]; then
+			fm650_reprobe_sim "$device"
+			sleep 1
+			state=$(fm650_cpin_state "$device")
+			if [ "$state" = "BUSY" ]; then
+				sleep 2
+				state=$(fm650_cpin_state "$device")
+			fi
+		fi
+		case "$state" in
+			READY)
+				echo "FM650 SIM card detected"
+				rm -f /tmp/phx-fm650-registration-reset
+				sleep 3
+				return 0
+				;;
+			PIN)
+				echo "FM650 SIM card detected (PIN required)"
+				[ -n "$pin" ] && return 0
+				proto_notify_error "$interface" PIN_REQUIRED
+				proto_block_restart "$interface"
+				return 1
+				;;
+			PUK)
+				proto_notify_error "$interface" PUK_REQUIRED
+				proto_block_restart "$interface"
+				return 1
+				;;
+		esac
+	done
+	return 1
 }
 
 proto_ncm_setup() {
@@ -203,6 +340,10 @@ proto_ncm_setup() {
 			proto_notify_error "$interface" SIM_SWITCH_FAILED
 			return 1
 		}
+	fi
+
+	if [ "$hotplug_modem" = 1 ] && [ "$manufacturer" = fibocom-fm650 ]; then
+		fm650_wait_sim "$interface" "$device" "$pincode" || return 1
 	fi
 
 	[ -n "$pincode" ] && {

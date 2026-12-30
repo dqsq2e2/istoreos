@@ -457,7 +457,8 @@ local function data_settings(uci, args)
         end
     elseif args.Value~='up' and args.Value~='down' then return send({error='无效的网络操作'}) end
     local guard=gateway({op='switch'})
-    if not guard or not guard.ok then return send({error='请等待线路空闲并暂停 SIP 后操作'}) end
+    if guard and guard.error then return send({error=guard.error}) end
+    if not guard or not guard.ok then return send({error='通话中或线路繁忙，请稍后重试'}) end
     if args.op=='saveData' then
         local opts={pdptype=args.pdp,metric=tostring(args.metric),auto=args.auto and '1' or '0'}
         if args.apn=='' then uci:delete('network','wwan','apn') else opts.apn=args.apn end

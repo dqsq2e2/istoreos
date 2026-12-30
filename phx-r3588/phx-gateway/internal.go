@@ -75,14 +75,14 @@ func relay(ctx context.Context, a *diago.DialogMedia, hostA string, b *diago.Dia
 	if ax != hostA || by != hostB {
 		return
 	}
-	aw, e := a.AudioWriter()
-	if e != nil {
+	if _, e = a.AudioWriter(); e != nil {
 		return
 	}
-	bw, e := b.AudioWriter()
-	if e != nil {
+	if _, e = b.AudioWriter(); e != nil {
 		return
 	}
+	a.RTPPacketWriter.ClockDisable()
+	b.RTPPacketWriter.ClockDisable()
 	done := make(chan struct{}, 2)
 	var workers sync.WaitGroup
 	defer func() { a.StopRTP(0, 0); b.StopRTP(0, 0); workers.Wait() }()
@@ -91,11 +91,12 @@ func relay(ctx context.Context, a *diago.DialogMedia, hostA string, b *diago.Dia
 		go func() {
 			defer workers.Done()
 			defer func() { done <- struct{}{} }()
-			reader, writer, src, in, out := ar, bw, a, x.Codec, y.Codec
+			reader, writer, src, in, out := ar, b.RTPPacketWriter, a, x.Codec, y.Codec
 			if i == 1 {
-				reader, writer, src, in, out = br, aw, b, y.Codec, x.Codec
+				reader, writer, src, in, out = br, a.RTPPacketWriter, b, y.Codec, x.Codec
 			}
 			buf := make([]byte, 2048)
+			first := true
 			for ctx.Err() == nil && other.Err() == nil {
 				n, err := reader.Read(buf)
 				if err != nil {
@@ -113,9 +114,11 @@ func relay(ctx context.Context, a *diago.DialogMedia, hostA string, b *diago.Dia
 						buf[j] = convert(buf[j])
 					}
 				}
-				if _, err = writer.Write(buf[:n]); err != nil {
+				marker := first || src.RTPPacketReader.PacketHeader.Marker
+				if _, err = writer.WriteSamples(buf[:n], uint32(n), marker, out.PayloadType); err != nil {
 					return
 				}
+				first = false
 				flow[i] = true
 			}
 		}()

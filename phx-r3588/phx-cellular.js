@@ -432,8 +432,8 @@ function simPage(d, secret, hideAll, view, body) {
 			const a = await post('cellular_sim', { slot: n });
 			const msg = {
 				saved: '已保存，启动蜂窝接口后生效',
-				requested: '已请求切换，正在等待重新注册',
-				busy: '请等通话结束，并停用 SIP 后再切卡',
+				requested: '已请求切换，正在等待重新注册（SIP 将自动暂停并恢复）',
+				busy: '通话中或线路繁忙，请稍后重试',
 				unsaved: '请先处理待应用的网络更改',
 				pin_configured: '请先清除已保存的 PIN 码',
 				reload_failed: '已保存，请重启蜂窝接口',
