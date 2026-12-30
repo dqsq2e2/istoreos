@@ -4,7 +4,7 @@ set -eu
 umask 077
 s=/tmp/phx-j46-bench
 assets=/usr/share/phx-cellular/j46
-[ "$(uname -r)" = 6.12.112 ] && [ "$(cat /tmp/sysinfo/board_name)" = phx,phx-r3588 ] || exit 2
+[ "$(uname -r)" = "@KERNEL_RELEASE@" ] && [ "$(cat /tmp/sysinfo/board_name)" = phx,phx-r3588 ] || exit 2
 [ -e /etc/phx-cellular/no-j46 ] && exit 0
 mkdir -p "$s/.android"
 exec 8>"$s/setup.lock"

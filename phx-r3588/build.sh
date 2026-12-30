@@ -16,7 +16,7 @@ bash "$port/install-upgrade.sh" files
 touch package/kernel/linux/Makefile
 cp "$port/build.config" .config
 make defconfig
-for pkg in luci-app-dockerman luci-i18n-dockerman-zh-cn luci-lib-docker luci-app-tingreader luci-i18n-tingreader-zh-cn luci-app-easytier luci-app-ztc1control luci-app-device-gateway flock luci-app-modem kmod-sprd-pcie; do
+for pkg in luci-app-dockerman luci-i18n-dockerman-zh-cn luci-lib-docker luci-app-tingreader luci-i18n-tingreader-zh-cn luci-app-easytier luci-app-ztc1control luci-app-device-gateway flock luci-app-modem kmod-sprd-pcie fullconenat-sonic luci-app-fullconenat-sonic luci-i18n-fullconenat-sonic-zh-cn; do
     grep -Fx "CONFIG_PACKAGE_$pkg=y" .config
 done
 make -j8 download || make -j1 download V=s
@@ -44,6 +44,10 @@ unsquashfs -offset "$root_offset" -cat "$image" usr/lib/lua/luci/controller/mode
     grep -F 'entry({"admin", "status", "modemmanager"}, alias("admin", "cellular", "overview"))'
 unsquashfs -offset "$root_offset" -cat "$image" etc/board.d/02_network |
     grep -F 'ucidef_set_interface "lan" device "eth1" protocol "static" ipaddr "192.168.1.1"'
+unsquashfs -offset "$root_offset" -cat "$image" etc/uci-defaults/90-fullconenat-sonic |
+    grep -Fq 'if [ "$type" = defaults ] && [ "$enabled" = 2 ]; then'
+unsquashfs -offset "$root_offset" -cat "$image" usr/libexec/phx-j46-restore |
+    grep -Eq '^\[ "\$\(uname -r\)" = "6\.12(\.[0-9]+)?[^"]*" \] &&'
 for file in usr/libexec/device-gateway-sync etc/init.d/device-gateway www/luci-static/resources/view/device-gateway/rules.js usr/bin/util-linux-flock; do
     unsquashfs -offset "$root_offset" -cat "$image" "$file" > "build_dir/${file##*/}"
     test -s "build_dir/${file##*/}"

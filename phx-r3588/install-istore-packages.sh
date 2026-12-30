@@ -83,7 +83,7 @@ stage_package immortalwrt packages 2 net/samba4
 # wrt_release's ImmortalWrt SONiC UI
 # is paired here with the upstream patch set for the iStoreOS 6.12 kernel.
 stage_package dqsq2e2 immortalwrt 1 \
-	package/emortal/luci-app-fullconenat-sonic package/network/utils/fullconenat-sonic
+	package/viking/luci-app-fullconenat-sonic package/network/utils/fullconenat-sonic
 stage_package mufeng05 openwrt-sonic-fullcone 1 \
 	kernel firewall/firewall4 patches/{libnftnl,nftables,iptables}
 

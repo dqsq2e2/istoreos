@@ -28,13 +28,30 @@ if ! grep -q '^PKG_FIXUP:=autoreconf$' "$nftnl/Makefile"; then
 fi
 
 service="$work/package/network/utils/fullconenat-sonic"
-interface="$work/package/emortal/luci-app-fullconenat-sonic"
+interface="$work/package/viking/luci-app-fullconenat-sonic"
 sed -i 's/@LINUX_6_18 /@LINUX_6_12 /' "$service/Makefile" "$interface/Makefile"
+grep -q '@LINUX_6_12 ' "$service/Makefile"
+grep -q '@LINUX_6_12 ' "$interface/Makefile"
 sed -i 's/CONFIG_NF_NAT_FULLCONE=y //' "$service/Makefile"
+! grep -q 'CONFIG_NF_NAT_FULLCONE' "$service/Makefile"
 # The stock iStoreOS zone editor uses one legacy global dropdown.
 install -m 644 "$port/sonic-luci-zones.patch" "$interface/patches/001-integrate-firewall-zones.patch"
-sed -i '/^init_defaults() {$/a\
-	if [ "$(uci -q get "firewall.$1.fullcone")" = 2 ]; then\
-		uci set "firewall.$1.fullcone=1" || exit 1\
-	fi' "$interface/root/etc/uci-defaults/90-luci-app-fullconenat-sonic"
+# Legacy iStoreOS sets firewall.@defaults[0].fullcone='2' (BCM High Performing Mode).
+python3 - "$service/files/90-fullconenat-sonic" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+anchor = '\tif [ -z "$enabled" ]; then\n'
+if text.count(anchor) != 1:
+    raise SystemExit(f'Unexpected SONiC defaults script: {path}')
+migration = (
+    '\tif [ "$type" = defaults ] && [ "$enabled" = 2 ]; then\n'
+    '\t\tedit set "firewall.$sid.fullcone=1"\n'
+    '\tfi\n'
+)
+path.write_text(text.replace(anchor, migration + anchor, 1))
+PY
+rm -rf -- package/phx-apps/fullconenat-sonic package/phx-apps/luci-app-fullconenat-sonic
 cp -a "$service" "$interface" package/phx-apps/
